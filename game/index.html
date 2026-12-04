@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Deahteyes - 3D arcade yarış oyunu">
+  <title>Deahteyes</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="loading-screen" class="screen active">
+      <div class="loading-wrap">
+        <div class="logo-mark">DEAHTEYES</div>
+        <div class="loading-sub">Arcade Racing</div>
+        <div class="loading-bar"><div id="loading-fill" class="loading-fill"></div></div>
+        <div id="loading-text" class="loading-text">Yükleniyor...</div>
+      </div>
+    </div>
+
+    <div id="rotate-overlay" class="rotate-overlay hidden">
+      <div class="rotate-card">
+        <div class="rotate-icon">📱↻</div>
+        <div class="rotate-title">Yatay Çevir</div>
+        <div class="rotate-text">Deahteyes en iyi yatay ekranda oynanır.</div>
+      </div>
+    </div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="hud-race-name" id="hud-race-name">Yarış</div>
+          <div class="hud-lap" id="hud-lap">Tur 1/2</div>
+        </div>
+        <div class="hud-center">
+          <div class="hud-pos" id="hud-pos">1/8</div>
+          <div class="hud-check" id="hud-check">Kontrol 0/0</div>
+        </div>
+        <div class="hud-right">
+          <button class="hud-btn" id="btn-pause" aria-label="Duraklat">⏸</button>
+        </div>
+      </div>
+      <div class="hud-bottom">
+        <div class="hud-speed-wrap">
+          <div class="hud-speed" id="hud-speed">0</div>
+          <div class="hud-speed-unit">KM/H</div>
+          <div class="nitro-bar"><div id="nitro-fill" class="nitro-fill"></div></div>
+          <div class="nitro-label">NİTRO</div>
+        </div>
+        <div class="hud-minimap-wrap"><canvas id="minimap" width="180" height="180"></canvas></div>
+      </div>
+      <div id="countdown" class="countdown hidden"></div>
+      <div id="race-msg" class="race-msg hidden"></div>
+    </div>
+
+    <div id="touch-controls" class="touch-controls hidden">
+      <div class="touch-left">
+        <div class="steer-group">
+          <button class="touch-btn steer-btn" id="btn-left" aria-label="Sol">◀</button>
+          <button class="touch-btn steer-btn" id="btn-right" aria-label="Sağ">▶</button>
+        </div>
+      </div>
+      <div class="touch-center">
+        <button class="touch-btn drift-btn" id="btn-drift" aria-label="Drift">DRİFT</button>
+        <button class="touch-btn nitro-btn" id="btn-nitro" aria-label="Nitro">NİTRO</button>
+      </div>
+      <div class="touch-right">
+        <div class="pedal-group">
+          <button class="touch-btn pedal brake-btn" id="btn-brake" aria-label="Fren">FREN</button>
+          <button class="touch-btn pedal gas-btn" id="btn-gas" aria-label="Gaz">GAZ</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="menu-screen" class="screen hidden">
+      <div class="menu-bg-shade"></div>
+      <div class="menu-shell">
+        <div class="menu-header">
+          <div class="menu-title">DEAHTEYES</div>
+          <div class="menu-tagline">Hız. Drift. Hakimiyet.</div>
+          <div class="menu-money" id="menu-money">₺0</div>
+        </div>
+        <div id="menu-main" class="menu-panel">
+          <button class="menu-btn primary" data-action="quick-race">Hızlı Yarış</button>
+          <button class="menu-btn" data-action="career">Kariyer</button>
+          <button class="menu-btn" data-action="explore">Keşif Modu</button>
+          <button class="menu-btn" data-action="garage">Garaj</button>
+          <button class="menu-btn" data-action="market">Market</button>
+          <button class="menu-btn" data-action="settings">Ayarlar</button>
+        </div>
+
+        <div id="menu-tracks" class="menu-panel hidden">
+          <div class="panel-title" id="tracks-title">Parkur Seç</div>
+          <div id="track-list" class="track-list"></div>
+          <button class="menu-btn ghost" data-action="back-main">Geri</button>
+        </div>
+
+        <div id="menu-career" class="menu-panel hidden">
+          <div class="panel-title">Kariyer Yarışları</div>
+          <div id="career-list" class="track-list"></div>
+          <button class="menu-btn ghost" data-action="back-main">Geri</button>
+        </div>
+
+        <div id="menu-car-select" class="menu-panel hidden">
+          <div class="panel-title">Araba Seç</div>
+          <div id="car-select-list" class="car-grid"></div>
+          <div class="menu-row">
+            <button class="menu-btn ghost" data-action="back-tracks">Geri</button>
+            <button class="menu-btn primary" id="btn-start-race">Yarışı Başlat</button>
+          </div>
+        </div>
+
+        <div id="menu-garage" class="menu-panel hidden">
+          <div class="panel-title">Garaj</div>
+          <div class="garage-layout">
+            <div id="garage-list" class="car-grid"></div>
+            <div id="garage-detail" class="garage-detail"></div>
+          </div>
+          <button class="menu-btn ghost" data-action="back-main">Geri</button>
+        </div>
+
+        <div id="menu-market" class="menu-panel hidden">
+          <div class="panel-title">Market</div>
+          <div id="market-list" class="car-grid"></div>
+          <button class="menu-btn ghost" data-action="back-main">Geri</button>
+        </div>
+
+        <div id="menu-settings" class="menu-panel hidden">
+          <div class="panel-title">Ayarlar</div>
+          <div class="settings-list">
+            <label class="setting-row"><span>Ses Efektleri</span><input type="checkbox" id="set-sound" checked></label>
+            <label class="setting-row"><span>Müzik</span><input type="checkbox" id="set-music" checked></label>
+            <label class="setting-row"><span>Hayalet Araba</span><input type="checkbox" id="set-ghost" checked></label>
+            <label class="setting-row"><span>Kalite</span>
+              <select id="set-quality">
+                <option value="low">Düşük</option>
+                <option value="medium" selected>Orta</option>
+                <option value="high">Yüksek</option>
+              </select>
+            </label>
+            <label class="setting-row"><span>Kontrol Hassasiyeti</span><input type="range" id="set-sensitivity" min="0.6" max="1.6" step="0.05" value="1"></label>
+            <label class="setting-row"><span>Hassasiyet Değeri</span><span id="set-sensitivity-val">1.00</span></label>
+          </div>
+          <div class="menu-row">
+            <button class="menu-btn danger" id="btn-reset-save">Kaydı Sıfırla</button>
+            <button class="menu-btn ghost" data-action="back-main">Geri</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="screen hidden overlay-screen">
+      <div class="overlay-card">
+        <div class="overlay-title">Duraklatıldı</div>
+        <button class="menu-btn primary" id="btn-resume">Devam Et</button>
+        <button class="menu-btn" id="btn-restart">Yeniden Başlat</button>
+        <button class="menu-btn ghost" id="btn-quit">Menüye Dön</button>
+      </div>
+    </div>
+
+    <div id="results-screen" class="screen hidden overlay-screen">
+      <div class="overlay-card results-card">
+        <div class="overlay-title" id="results-title">Yarış Bitti</div>
+        <div id="results-sub" class="results-sub"></div>
+        <div id="results-list" class="results-list"></div>
+        <div id="results-reward" class="results-reward"></div>
+        <div class="menu-row">
+          <button class="menu-btn ghost" id="btn-results-menu">Menü</button>
+          <button class="menu-btn" id="btn-results-retry">Tekrar</button>
+          <button class="menu-btn primary" id="btn-results-next">Devam</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+    <div id="error-banner" class="error-banner hidden"></div>
+  </div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

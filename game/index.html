@@ -63,10 +63,7 @@
 
     <div id="touch-controls" class="touch-controls hidden">
       <div class="touch-left">
-        <div class="steer-group">
-          <button class="touch-btn steer-btn" id="btn-left" aria-label="Sol">◀</button>
-          <button class="touch-btn steer-btn" id="btn-right" aria-label="Sağ">▶</button>
-        </div>
+        <div id="joystick" class="joystick" aria-label="Direksiyon joystick"><div id="joystick-knob" class="joystick-knob"></div></div>
       </div>
       <div class="touch-center">
         <button class="touch-btn drift-btn" id="btn-drift" aria-label="Drift">DRİFT</button>
@@ -85,7 +82,7 @@
       <div class="menu-shell">
         <div class="menu-header">
           <div class="menu-title">DEAHTEYES</div>
-          <div class="menu-tagline">Hız. Drift. Hakimiyet.</div>
+          <div class="menu-tagline">Şehir Merkezi Garajı</div>
           <div class="menu-money" id="menu-money">₺0</div>
         </div>
         <div id="menu-main" class="menu-panel">
@@ -94,6 +91,7 @@
           <button class="menu-btn" data-action="explore">Keşif Modu</button>
           <button class="menu-btn" data-action="garage">Garaj</button>
           <button class="menu-btn" data-action="market">Market</button>
+          <button class="menu-btn" data-action="missions">Görevler</button>
           <button class="menu-btn" data-action="settings">Ayarlar</button>
         </div>
 
@@ -130,6 +128,12 @@
         <div id="menu-market" class="menu-panel hidden">
           <div class="panel-title">Market</div>
           <div id="market-list" class="car-grid"></div>
+          <button class="menu-btn ghost" data-action="back-main">Geri</button>
+        </div>
+
+        <div id="menu-missions" class="menu-panel hidden">
+          <div class="panel-title">Görevler</div>
+          <div id="mission-list" class="track-list"></div>
           <button class="menu-btn ghost" data-action="back-main">Geri</button>
         </div>
 

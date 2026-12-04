@@ -13,12 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Oyun dosyalarini zip'ten cikar
+      - name: Oyun dosyalarini kopyala
         run: |
-          unzip -q deahteyes.zip -d "$RUNNER_TEMP/game"
           dest=android/app/src/main/assets/www
           mkdir -p "$dest"
-          cd "$RUNNER_TEMP/game/deahteyes"
+          cd game
           cp -r index.html manifest.webmanifest sw.js css js assets "$GITHUB_WORKSPACE/$dest/"
 
       - uses: actions/setup-java@v4

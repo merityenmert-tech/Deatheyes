@@ -17,9 +17,12 @@ Deahteyes, tarayıcıda çalışan, mobil/masaüstü uyumlu, PWA destekli 3D arc
 - Ayarlar: ses aç/kapat, müzik aç/kapat, hayalet (ghost) aç/kapat, kalite (düşük/orta/yüksek), kontrol hassasiyeti, kaydı sıfırla.
 - Müzik: WebAudio ile prosedürel menü ve yarış müziği; ilk dokunuş/klavye etkileşiminden sonra başlar, ayarlardan kapatılabilir ve kayıtla kalıcıdır. Motor sesiyle birlikte çalar.
 - Hayalet (ghost): her parkurda en iyi tur kaydedilir; sonraki yarışta yarı saydam hayalet aracın en iyi turu oynatılır. Sonuç ekranında en iyi tur ve yeni rekor gösterilir; ayarlardan kapatılabilir.
-- PWA: manifest + service worker + ikonlar (çevrimdışı açılış için temel önbellek, sürüm `deahteyes-v3`).
+- PWA: manifest + service worker + ikonlar (çevrimdışı açılış için temel önbellek, sürüm `deahteyes-v4`).
 - Prosedürel araç/parkur/dekor modelleri (harici 3D model yok).
 - WebAudio ile prosedürel motor/kayma/çarpışma sesleri.
+
+## v2
+- Ayrıntılı 3D arabalar, şehir manzarası, canlandırılmış insanlar, 3D şehir merkezi garajı, boya, görevler, kariyer yıldızları.
 
 ## Çalıştırma
 Statik dosyalarla çalışır. Klasör içinde bir yerel sunucu başlatın:
@@ -43,7 +46,7 @@ Sonra tarayıcıda açın:
 - `window.__deahteyes.gotoExplore()`
 
 ## Kontroller
-- **Mobil**: sol altta yön, sağ altta gaz/fren, ortada drift/nitro butonları. Çoklu dokunuş desteklenir (gaz + direksiyon aynı anda).
+- **Mobil**: sol altta direksiyon joystick'i (analog), sağ altta gaz/fren, ortada drift/nitro butonları. Çoklu dokunuş desteklenir (gaz + direksiyon aynı anda).
 - **Masaüstü**: Yön/ WASD = sürüş, Shift = drift, Space = nitro, Esc = duraklat.
 - **Müzik / Hayalet**: Menü → Ayarlar → "Müzik" ve "Hayalet" anahtarları. Ayarlar kayda yazılır ve yenilemeden sonra korunur.
 

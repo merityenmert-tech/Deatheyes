@@ -2,6 +2,9 @@ import * as THREE from '../lib/three.module.js';
 import { Renderer } from './Renderer.js';
 import { Car, createCarMesh } from './Car.js';
 import { buildTrack, nearestTrackInfo } from './Track.js';
+import { buildShowroom } from './Showroom.js';
+import { buildStreetscape } from './City.js';
+import { PAINTS, PAINT_PRICE, MISSIONS } from '../data/extras.js';
 import { constrainToTrack, resolveCarCollisions, nearestSample } from './Physics.js';
 import { AIDriver } from './AI.js';
 import { CameraRig } from './Camera.js';
@@ -126,48 +129,36 @@ export class Game {
   }
 
   async buildMenuScene() {
-    // Simple preview scene for menu background
-    this.menuSceneGroup = new THREE.Group();
+    this.showroom = buildShowroom();
+    this.menuSceneGroup = this.showroom.group;
     this.renderer.scene.add(this.menuSceneGroup);
-    // ground
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(400,400), new THREE.MeshStandardMaterial({color:0x3a3f47, roughness:1, metalness:0.05}));
-    g.rotation.x=-Math.PI/2; g.receiveShadow=true; this.menuSceneGroup.add(g);
-    // road strip
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(24,220), new THREE.MeshStandardMaterial({color:0x2f343b, roughness:0.9}));
-    road.rotation.x=-Math.PI/2; road.position.y=0.02; road.receiveShadow=true; this.menuSceneGroup.add(road);
-    // dashed lines
-    for(let z=-100; z<=100; z+=12){
-      const line=new THREE.Mesh(new THREE.PlaneGeometry(0.6,5), new THREE.MeshBasicMaterial({color:0xffd166}));
-      line.rotation.x=-Math.PI/2; line.position.set(0,0.03,z); this.menuSceneGroup.add(line);
-    }
-    // some buildings
-    const rand = (a,b)=>a+Math.random()*(b-a);
-    for(let i=0;i<24;i++){
-      const side = i%2===0?-1:1;
-      const w=rand(6,14), h=rand(10,45), d=rand(6,14);
-      const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(0.6,0.1,0.25+Math.random()*0.2), roughness:0.7, metalness:0.15}));
-      b.position.set(side*rand(20,45), h/2, rand(-100,100));
-      b.castShadow=true; b.receiveShadow=true; this.menuSceneGroup.add(b);
-    }
-    // neon accents
-    for(let i=0;i<10;i++){
-      const p=new THREE.PointLight(0xff6a3d, 0.8, 60, 2);
-      p.position.set((i%2? -1:1)*16, 8, -80 + i*18);
-      this.menuSceneGroup.add(p);
-    }
     this.spawnMenuCar();
   }
 
-  spawnMenuCar() {
-    if (this.menuCarPreview) {
-      this.menuSceneGroup.remove(this.menuCarPreview.group);
-      disposeObject(this.menuCarPreview.group);
-    }
-    const def = getCarById(this.save.selectedCar);
-    const mesh = createCarMesh(def);
-    mesh.group.position.set(0,0,0);
-    this.menuSceneGroup.add(mesh.group);
-    this.menuCarPreview = { def, ...mesh };
+  spawnMenuCar(id = this.save.selectedCar) {
+    this.showroom?.setCar(this.paintedDef(id));
+  }
+
+  paintedDef(id) {
+    const def = getCarById(id);
+    const paint = this.save.ownedCars[def.id]?.paint;
+    return paint ? { ...def, color: paint } : def;
+  }
+
+  setPaint(color) {
+    const own = this.save.ownedCars[this.save.selectedCar];
+    if (!own?.owned || !PAINTS.includes(color) || own.paint === color) return;
+    if (this.save.money < PAINT_PRICE) { this.ui.showToast('Yeterli paran yok.'); return; }
+    this.save.money -= PAINT_PRICE; own.paint = color;
+    this.persist(); this.ui.updateMoney(); this.ui.renderGarage(); this.spawnMenuCar(); this.audio.playReward();
+  }
+
+  claimMission(id) {
+    const m = MISSIONS.find((x) => x.id === id);
+    if (!m || this.save.claimed[id] || m.value(this.save) < m.goal) return;
+    this.save.claimed[id] = true; this.save.money += m.reward;
+    this.persist(); this.ui.updateMoney(); this.ui.showMissions(); this.audio.playReward();
+    this.ui.showToast(`Görev ödülü: +${formatMoney(m.reward)}`);
   }
 
   registerSW() {
@@ -215,7 +206,7 @@ export class Game {
     this.audio.stopEngine();
     if (this.menuSceneGroup) this.menuSceneGroup.visible = true;
     this.spawnMenuCar();
-    this.renderer.applyEnvironment({ sky:0x87a9d8, fog:0x9eb7db, fogD:0.0018, amb:0.75, sun:{color:0xfff2d8,intensity:1.2,pos:[80,120,40]}, ground:0x3a3f47 });
+    this.renderer.applyEnvironment({ sky:0x1b2b55, horizon:0xf08a5d, fog:0x6a5578, fogD:0.004, amb:0.45, sun:{color:0xffd2a8,intensity:1.3,pos:[30,50,20]}, ground:0x262b36 });
     this.syncMusic();
   }
 
@@ -274,6 +265,7 @@ export class Game {
     this.save.selectedCar = id;
     this.persist();
     this.ui.updateMoney();
+    if (this.state === 'menu') this.spawnMenuCar();
   }
 
   buyCar(id) {
@@ -287,6 +279,7 @@ export class Game {
     this.save.selectedCar = id;
     this.persist();
     this.ui.updateMoney();
+    this.spawnMenuCar();
     this.ui.showMarket();
     this.ui.showToast(`${car.name} garajına eklendi!`);
     this.audio.playReward();
@@ -323,7 +316,7 @@ export class Game {
     this.ui.showToast('Kayıt sıfırlandı.');
   }
 
-  getPlayerCarDef() { return getCarById(this.save.selectedCar); }
+  getPlayerCarDef() { return this.paintedDef(this.save.selectedCar); }
   getPlayerStats() {
     const def = this.getPlayerCarDef();
     return getCarStats(def, this.save.ownedCars[def.id]?.upgrades || {});
@@ -335,12 +328,11 @@ export class Game {
     const rec = this.save.ghosts?.[trackId];
     if (this.save.settings.ghost !== false && rec && Array.isArray(rec.frames) && rec.frames.length >= 2 && Number.isFinite(rec.bestLapTime)) {
       this.ghostData = rec;
-      const geo = new THREE.BoxGeometry(1.7, 0.6, 3.8);
-      const mat = new THREE.MeshStandardMaterial({ color: 0x7af7ff, transparent: true, opacity: 0.28, roughness: 0.4, metalness: 0.1, depthWrite: false });
-      this.ghostMesh = new THREE.Mesh(geo, mat);
-      this.ghostMesh.position.set(rec.frames[0].x, 0.45, rec.frames[0].z);
-      this.ghostMesh.rotation.y = -(rec.frames[0].yaw || 0);
-      this.ghostMesh.castShadow = false; this.ghostMesh.receiveShadow = false;
+      const mat = new THREE.MeshBasicMaterial({ color: 0x7af7ff, transparent: true, opacity: 0.2, depthWrite: false });
+      this.ghostMesh = createCarMesh(this.getPlayerCarDef()).group;
+      this.ghostMesh.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+      this.ghostMesh.position.set(rec.frames[0].x, 0, rec.frames[0].z);
+      this.ghostMesh.rotation.y = rec.frames[0].yaw || 0;
       this.renderer.scene.add(this.ghostMesh);
     }
     this.startGhostLapRecording();
@@ -389,10 +381,10 @@ export class Game {
     const j = (i + 1) % frames.length;
     const t = this.ghostPlaybackIndex % 1;
     const a = frames[i], b = frames[j];
-    this.ghostMesh.position.set(a.x + (b.x-a.x)*t, 0.45, a.z + (b.z-a.z)*t);
+    this.ghostMesh.position.set(a.x + (b.x-a.x)*t, 0, a.z + (b.z-a.z)*t);
     // interpolate yaw
     let dy = b.yaw - a.yaw; dy = ((dy + Math.PI) % (Math.PI*2)) - Math.PI; if (dy < -Math.PI) dy += Math.PI*2;
-    this.ghostMesh.rotation.y = -(a.yaw + dy*t);
+    this.ghostMesh.rotation.y = a.yaw + dy*t;
   }
 
   startSelectedRace() {
@@ -406,7 +398,7 @@ export class Game {
       if (this.menuSceneGroup) this.menuSceneGroup.visible = false;
       this.mode = mode;
       this.trackDef = getTrackById(trackId);
-      this.track = buildTrack(this.trackDef);
+      this.track = buildTrack(this.trackDef, this.save.settings.quality);
       this.renderer.scene.add(this.track.group);
       this.renderer.applyEnvironment(this.trackDef);
       this.raceLaps = this.trackDef.laps || 2;
@@ -471,8 +463,10 @@ export class Game {
     for (let i=0;i<this.cars.length;i++) {
       const row = Math.floor(i/2);
       const col = i%2 === 0 ? -1 : 1;
-      const x = s0.x + right.x * (col * 3.2) + back.x * (row * 7 + 6);
-      const z = s0.z + right.z * (col * 3.2) + back.z * (row * 7 + 6);
+      // oyuncunun hemen arkasındaki sıra geride başlar ki kamerayı kapatmasın
+      const dist = row * 7 + 6 + (col < 0 && row > 0 ? 9 : 0);
+      const x = s0.x + right.x * (col * 3.2) + back.x * dist;
+      const z = s0.z + right.z * (col * 3.2) + back.z * dist;
       const yaw = Math.atan2(s0.tx, s0.tz);
       this.cars[i].reset({x, z}, yaw);
       if (this.cars[i].aiController) this.cars[i].aiController.reset(this.track);
@@ -505,29 +499,11 @@ export class Game {
       for(let z=-340;z<=340;z+=14){ const m=new THREE.Mesh(new THREE.PlaneGeometry(0.7,5), new THREE.MeshBasicMaterial({color:0xffd166})); m.rotation.x=-Math.PI/2; m.position.set(0,0.03,z); this.exploreGroup.add(m); }
       for(let x=-340;x<=340;x+=14){ const m=new THREE.Mesh(new THREE.PlaneGeometry(5,0.7), new THREE.MeshBasicMaterial({color:0xffd166})); m.rotation.x=-Math.PI/2; m.position.set(x,0.03,0); this.exploreGroup.add(m); }
 
-      // props
-      const rand=(a,b)=>a+Math.random()*(b-a);
-      for(let i=0;i<120;i++){
-        const tree=new THREE.Group();
-        const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.35,1.8,7), new THREE.MeshStandardMaterial({color:0x7a5230, roughness:1}));
-        trunk.position.y=0.9; trunk.castShadow=true; tree.add(trunk);
-        const leaves=new THREE.Mesh(new THREE.ConeGeometry(1.2,2.8,7), new THREE.MeshStandardMaterial({color:0x3f8f4f, roughness:1}));
-        leaves.position.y=2.8; leaves.castShadow=true; tree.add(leaves);
-        const a=Math.random()*Math.PI*2; const d=40+Math.random()*300;
-        tree.position.set(Math.cos(a)*d,0,Math.sin(a)*d);
-        // avoid roads
-        if (Math.abs(tree.position.x)<20 || Math.abs(tree.position.z)<20) { tree.position.x += 40; }
-        this.exploreGroup.add(tree);
-      }
-      // simple buildings / landmarks
-      for(let i=0;i<20;i++){
-        const w=rand(8,18), h=rand(8,28), d=rand(8,18);
-        const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(0.55,0.08,0.25+Math.random()*0.2), roughness:0.75}));
-        const side=i%2===0?-1:1;
-        b.position.set(side*rand(35,120), h/2, rand(-260,260));
-        if (Math.abs(b.position.z) < 25) b.position.z += 50*side;
-        b.castShadow=true; b.receiveShadow=true; this.exploreGroup.add(b);
-      }
+      // şehir merkezi: binalar, kaldırımlar, insanlar
+      const line = (horizontal) => Array.from({length:110}, (_,i)=>{ const v=-327+i*6; return horizontal ? {x:v,z:0,tx:1,tz:0,nx:0,nz:1,len:6} : {x:0,z:v,tx:0,tz:1,nx:-1,nz:0,len:6}; });
+      const roadDist = (x,z) => Math.min(Math.abs(x), Math.abs(z), Math.abs(Math.hypot(x,z)-163), ...def.zones.map((q)=>Math.hypot(x-q.x,z-q.z)-q.radius+6));
+      let seed = 11; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+      this.cityAnims = [line(false), line(true)].map((pts)=>buildStreetscape(this.exploreGroup, pts, 13, roadDist, rnd, 'city', this.save.settings.quality));
 
       // zones
       this.exploreZones = [];
@@ -563,6 +539,7 @@ export class Game {
       this.track = { samples: Array.from({length:80}, (_,i)=>{ const a=(i/80)*Math.PI*2; return {x:Math.cos(a)*260,z:Math.sin(a)*260,s:0,tx:0,tz:1,nx:1,nz:0}; }), totalLen:1, checkpoints:[], width:30, half:15, closed:true };
 
       this.state = 'explore';
+      this.worldTime = 0;
       this.hud.show();
       this.hud.setRaceName('Keşif Modu');
       this.hud.setLap(1,1);
@@ -661,13 +638,13 @@ export class Game {
   update(dt, timeSec) {
     this.menuCamAngle += dt * 0.15;
     if (this.state === 'menu') {
-      // orbit camera around menu car
-      const r = 12;
-      const x = Math.cos(this.menuCamAngle) * r;
-      const z = Math.sin(this.menuCamAngle) * r;
-      this.renderer.camera.position.set(x, 5.5, z);
-      this.renderer.camera.lookAt(0, 1.0, 0);
-      if (this.menuCarPreview) this.menuCarPreview.group.rotation.y += dt * 0.4;
+      // garaj kamerası: araba menünün sağında görünür
+      const cam = this.renderer.camera;
+      const a = 0.9 + Math.sin(this.menuCamAngle * 0.5) * 0.5;
+      cam.position.set(Math.cos(a) * 9.6, 3.1, Math.sin(a) * 9.6);
+      cam.lookAt(-Math.sin(a) * 2.7, 0.7, Math.cos(a) * 2.7);
+      if (cam.fov !== 46) { cam.fov = 46; cam.updateProjectionMatrix(); }
+      this.showroom?.update(dt, this.menuCamAngle / 0.15);
       return;
     }
 
@@ -699,6 +676,10 @@ export class Game {
       return;
     }
 
+    this.worldTime = (this.worldTime || 0) + dt;
+    this.track?.animate?.(dt, this.worldTime, this.player?.pos);
+    if (this.state === 'explore') this.cityAnims?.forEach((f) => f(dt, this.worldTime, this.player?.pos));
+
     if (this.state === 'racing') this.updateRace(dt);
     if (this.state === 'explore') this.updateExplore(dt);
   }
@@ -715,10 +696,11 @@ export class Game {
     let steer = 0;
     if (left) steer -= 1;
     if (right) steer += 1;
-    if (touch.steer) steer = touch.steer;
+    if (touch.steer) steer = touch.steer; // joystick: analog
     const sens = this.save.settings.sensitivity || 1;
     steer = clamp(steer * sens, -1, 1);
-    return { throttle, brake, steer, drift, nitro };
+    // yaw artışı ekranda sola dönüştür; oyuncunun "sağ"ı sağa dönsün diye ters çevrilir
+    return { throttle, brake, steer: -steer, drift, nitro };
   }
 
   updateRace(dt) {

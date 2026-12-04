@@ -2,6 +2,7 @@ import { CARS, getCarById } from '../data/cars.js';
 import { TRACKS, EXPLORE_CONFIG } from '../data/tracks.js';
 import { getCarStats, getUpgradeCost } from '../data/save.js';
 import { formatMoney } from '../utils/math.js';
+import { PAINTS, PAINT_PRICE, MISSIONS, stars } from '../data/extras.js';
 
 export class UIManager {
   constructor(game) {
@@ -20,6 +21,7 @@ export class UIManager {
       garage: document.getElementById('menu-garage'),
       market: document.getElementById('menu-market'),
       settings: document.getElementById('menu-settings'),
+      missions: document.getElementById('menu-missions'),
     };
     this.trackList = document.getElementById('track-list');
     this.careerList = document.getElementById('career-list');
@@ -71,7 +73,8 @@ export class UIManager {
       case 'garage': this.showGarage(); break;
       case 'market': this.showMarket(); break;
       case 'settings': this.showPanel('settings'); this.syncSettings(); break;
-      case 'back-main': this.showPanel('main'); break;
+      case 'missions': this.showMissions(); break;
+      case 'back-main': this.game.spawnMenuCar(); this.showPanel('main'); break;
       case 'back-tracks': this.mode==='career'?this.showCareer():this.showTracks('Hızlı Yarış', TRACKS, false); break;
     }
   }
@@ -122,17 +125,21 @@ export class UIManager {
   showCareer() {
     this.mode = 'career';
     this.careerList.innerHTML = '';
+    const total = TRACKS.reduce((n, t) => n + stars(this.game.save.career[t.id]), 0);
+    const head = document.createElement('div');
+    head.className = 'career-head';
+    head.textContent = `Şehir Şampiyonası · ${total}/${TRACKS.length * 3} ★ · İlk 3'e gir, sonraki parkur açılsın`;
+    this.careerList.appendChild(head);
     TRACKS.forEach((t, i) => {
       const st = this.game.save.career[t.id] || {};
       const unlocked = !!st.unlocked;
-      const done = !!st.completed;
       const btn = document.createElement('button');
       btn.className = 'track-card';
       btn.disabled = !unlocked;
       btn.innerHTML = `
         <div class="track-swatch" style="background:linear-gradient(135deg, ${colorHex(t.sky)}, ${colorHex(t.road)});"></div>
         <div class="track-meta">
-          <div class="track-name">${i+1}. ${t.name} ${done ? '✓' : ''}${!unlocked ? ' (Kilitli)' : ''}</div>
+          <div class="track-name">${i+1}. ${t.name} <span class="stars">${'★'.repeat(stars(st))}${'☆'.repeat(3-stars(st))}</span>${!unlocked ? ' (Kilitli)' : ''}</div>
           <div class="track-desc">${t.desc}</div>
           <div class="track-info">Tur: ${t.laps} · Ödül: ${formatMoney(t.reward)} ${st.bestPos ? `· En iyi: ${st.bestPos}.` : ''}</div>
         </div>`;
@@ -185,6 +192,8 @@ export class UIManager {
       <h3>${car.name}</h3>
       <div class="muted">${car.type} · Seçili araç</div>
       <div style="margin:10px 0 6px">${statBarsHtml(st)}</div>
+      <div class="paint-title">Boya (${formatMoney(PAINT_PRICE)})</div>
+      <div class="paint-row">${PAINTS.map((c)=>`<button class="paint${own.paint===c?' selected':''}" data-paint="${c}" style="background:${c}" aria-label="Boya ${c}"></button>`).join('')}</div>
       <div style="margin-top:10px">
         ${upKeys.map((k)=>{
           const lv = own.upgrades[k]||0;
@@ -196,6 +205,7 @@ export class UIManager {
           </div>`;
         }).join('')}
       </div>`;
+    this.garageDetail.querySelectorAll('[data-paint]').forEach((btn)=>btn.addEventListener('click', ()=> this.game.setPaint(btn.dataset.paint)));
     this.garageDetail.querySelectorAll('[data-up]').forEach((btn)=>{
       btn.addEventListener('click', ()=> this.game.buyUpgrade(car.id, btn.dataset.up));
     });
@@ -215,10 +225,27 @@ export class UIManager {
         ${owned ? `<div class="car-owned">Sahip Olunan</div>` : `<div class="car-price">${formatMoney(car.price)}</div>`}
         <button class="menu-btn ${owned?'ghost':'primary'}" style="margin-top:10px;padding:10px 12px;font-size:14px" data-buy="${car.id}" ${owned?'disabled':''}>${owned?'Alındı':'Satın Al'}</button>
       `;
+      card.addEventListener('click', (e) => { if (!e.target.closest('[data-buy]')) this.game.spawnMenuCar(car.id); });
       card.querySelector('[data-buy]')?.addEventListener('click', () => this.game.buyCar(car.id));
       this.marketList.appendChild(card);
     });
     this.showPanel('market');
+  }
+
+  showMissions() {
+    const list = document.getElementById('mission-list');
+    list.innerHTML = '';
+    const s = this.game.save;
+    MISSIONS.forEach((m) => {
+      const v = Math.min(m.goal, m.value(s)), claimed = !!s.claimed[m.id];
+      const el = document.createElement('div');
+      el.className = 'mission';
+      el.innerHTML = `<div><div class="track-name">${m.name}</div><div class="track-desc">${m.desc} · ${v}/${m.goal}</div><div class="bar"><i style="width:${v/m.goal*100}%"></i></div></div>
+        <button class="upgrade-btn" ${claimed || v < m.goal ? 'disabled' : ''}>${claimed ? 'Alındı' : formatMoney(m.reward)}</button>`;
+      el.querySelector('button').addEventListener('click', () => this.game.claimMission(m.id));
+      list.appendChild(el);
+    });
+    this.showPanel('missions');
   }
 
   syncSettings() {

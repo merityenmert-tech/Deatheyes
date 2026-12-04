@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.js';
+import { buildStreetscape } from './City.js';
 import { clamp } from '../utils/math.js';
 
 function catmullRom(p0,p1,p2,p3,t){
@@ -6,7 +7,7 @@ function catmullRom(p0,p1,p2,p3,t){
   return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
 }
 
-export function buildTrack(def) {
+export function buildTrack(def, quality = 'medium') {
   const pts = def.points;
   const closed = true;
   const samples = [];
@@ -93,13 +94,16 @@ export function buildTrack(def) {
   addStartLine(group, samples[0], half, def);
 
   // Decorations
-  addDecorations(group, samples, def, totalLen);
+  addDecorations(group, def);
+  const grid = samples.filter((_, i) => i % 2 === 0);
+  const clear = (x, z) => { let m = Infinity; for (const p of grid) { const d = (p.x-x)**2 + (p.z-z)**2; if (d < m) m = d; } return Math.sqrt(m); };
+  const animate = buildStreetscape(group, samples, half, clear, mulberry32(hashStr(def.id)), def.theme, quality);
 
   // Checkpoints
   const checkpoints = buildCheckpoints(samples, totalLen, def);
 
   return {
-    def, group, samples, totalLen, width, half, checkpoints, closed: true,
+    def, group, samples, totalLen, animate, width, half, checkpoints, closed: true,
   };
 }
 
@@ -178,7 +182,7 @@ function addStartLine(group, s0, half, def) {
   // position using normal/tangent
   const ang=Math.atan2(s0.tx,s0.tz);
   mesh.position.set(s0.x,0.04,s0.z);
-  mesh.rotation.set(-Math.PI/2,0,-ang+Math.PI/2);
+  mesh.rotation.set(-Math.PI/2,0,ang);
   group.add(mesh);
 
   // Arch
@@ -190,7 +194,7 @@ function addStartLine(group, s0, half, def) {
   const lx=s0.x-s0.nx*(half+1.2), lz=s0.z-s0.nz*(half+1.2);
   const rx=s0.x+s0.nx*(half+1.2), rz=s0.z+s0.nz*(half+1.2);
   left.position.set(lx,2.5,lz); right.position.set(rx,2.5,rz);
-  top.position.set(s0.x,5.2,s0.z); top.rotation.y=-ang+Math.PI/2;
+  top.position.set(s0.x,5.2,s0.z); top.rotation.y=ang;
   [left,right,top].forEach(m=>{m.castShadow=true;m.receiveShadow=true;group.add(m);});
   // banner
   const bannerGeo=new THREE.PlaneGeometry((half+1)*2,1.2);
@@ -200,126 +204,19 @@ function addStartLine(group, s0, half, def) {
   bctx.fillStyle='#ffffff'; bctx.font='bold 52px Arial'; bctx.textAlign='center'; bctx.textBaseline='middle';
   bctx.fillText('DEAHTEYES',256,50);
   const btex=new THREE.CanvasTexture(bc); btex.colorSpace=THREE.SRGBColorSpace;
-  const banner=new THREE.Mesh(bannerGeo,new THREE.MeshBasicMaterial({map:btex, side:THREE.DoubleSide}));
-  banner.position.set(s0.x,4.2,s0.z); banner.rotation.y=-ang+Math.PI/2;
-  group.add(banner);
+  const banner=new THREE.Mesh(bannerGeo,new THREE.MeshBasicMaterial({map:btex}));
+  // iki yüzü de düz okunsun diye sırt sırta iki afiş
+  banner.position.set(s0.x-s0.tx*0.65,4.7,s0.z-s0.tz*0.65); banner.rotation.y=ang+Math.PI;
+  const bannerBack=banner.clone();
+  bannerBack.position.set(s0.x+s0.tx*0.65,4.7,s0.z+s0.tz*0.65); bannerBack.rotation.y=ang;
+  group.add(banner, bannerBack);
 }
 
-function addDecorations(group, samples, def, totalLen) {
-  const theme = def.theme;
+function addDecorations(group, def) {
   const rand = mulberry32(hashStr(def.id || 'x'));
-  // Trees / props
-  const propCount = theme==='desert'? 70 : theme==='coast'? 90 : 110;
-  for (let i=0;i<propCount;i++){
-    const s = samples[Math.floor(rand()*samples.length)];
-    const side = rand()>0.5?1:-1;
-    const dist = def.half ? def.half+6+rand()*40 : (def.width/2)+6+rand()*40;
-    const x=s.x+s.nx*dist*side;
-    const z=s.z+s.nz*dist*side;
-    // keep away from very center
-    const obj = makeProp(theme, rand);
-    obj.position.set(x,0,z);
-    obj.rotation.y = rand()*Math.PI*2;
-    const sc = 0.8+rand()*0.8;
-    obj.scale.setScalar(sc);
-    group.add(obj);
-  }
-
-  if (theme==='city' || theme==='night') addBuildings(group, samples, def, rand);
-  if (theme==='mountain') addMountains(group, rand);
-  if (theme==='desert') addDunes(group, rand);
-  if (theme==='coast') addWater(group, samples, rand);
-  if (theme==='night') addStreetLights(group, samples, def);
-}
-
-function makeProp(theme, rand) {
-  const g = new THREE.Group();
-  if (theme==='desert') {
-    // cactus or rock
-    if (rand()>0.4) {
-      const mat=new THREE.MeshStandardMaterial({color:0x6b8f4a, roughness:1});
-      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.35,2.2,7), mat);
-      trunk.position.y=1.1; trunk.castShadow=true; trunk.receiveShadow=true; g.add(trunk);
-      if (rand()>0.5){
-        const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.2,1.2,6), mat);
-        arm.position.set(0.35,1.3,0); arm.rotation.z=Math.PI/2.8; arm.castShadow=true; g.add(arm);
-      }
-    } else {
-      const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(0.9,0), new THREE.MeshStandardMaterial({color:0xb08968, roughness:1}));
-      rock.position.y=0.5; rock.scale.y=0.6; rock.castShadow=true; rock.receiveShadow=true; g.add(rock);
-    }
-    return g;
-  }
-  if (theme==='coast') {
-    if (rand()>0.35) {
-      // palm
-      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.28,3.2,7), new THREE.MeshStandardMaterial({color:0x9c6b3f, roughness:1}));
-      trunk.position.y=1.6; trunk.castShadow=true; g.add(trunk);
-      const leafMat=new THREE.MeshStandardMaterial({color:0x3aa655, roughness:1});
-      for(let i=0;i<6;i++){
-        const leaf=new THREE.Mesh(new THREE.ConeGeometry(0.25,1.8,4), leafMat);
-        const a=(i/6)*Math.PI*2;
-        leaf.position.set(Math.cos(a)*0.6,3.3,Math.sin(a)*0.6);
-        leaf.rotation.z=Math.PI/2.2; leaf.rotation.y=a;
-        leaf.castShadow=true; g.add(leaf);
-      }
-      return g;
-    }
-  }
-  // default tree / pine
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,1.6,7), new THREE.MeshStandardMaterial({color:0x7a5230, roughness:1}));
-  trunk.position.y=0.8; trunk.castShadow=true; trunk.receiveShadow=true; g.add(trunk);
-  const leafColor = theme==='mountain'?0x2f6b3a: theme==='night'?0x1f5f45:0x3a8f4a;
-  const leaves=new THREE.Mesh(new THREE.ConeGeometry(1.1,2.6,7), new THREE.MeshStandardMaterial({color:leafColor, roughness:1}));
-  leaves.position.y=2.5; leaves.castShadow=true; leaves.receiveShadow=true; g.add(leaves);
-  if (theme==='mountain'){
-    const leaves2=new THREE.Mesh(new THREE.ConeGeometry(0.8,1.8,7), new THREE.MeshStandardMaterial({color:0x2a5f35, roughness:1}));
-    leaves2.position.y=3.5; leaves2.castShadow=true; g.add(leaves2);
-  }
-  return g;
-}
-
-function addBuildings(group, samples, def, rand) {
-  const count = 60;
-  const windowSpots = [];
-  for (let i=0;i<count;i++){
-    const s=samples[Math.floor(rand()*samples.length)];
-    const side=rand()>0.5?1:-1;
-    const dist=(def.width/2)+18+rand()*70;
-    const x=s.x+s.nx*dist*side;
-    const z=s.z+s.nz*dist*side;
-    const w=6+rand()*10, d=6+rand()*10, h=10+rand()*35;
-    const color = new THREE.Color().setHSL(0.58+rand()*0.1, 0.08, 0.25+rand()*0.2);
-    const mat=new THREE.MeshStandardMaterial({color, roughness:0.7, metalness:0.15});
-    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
-    b.position.set(x,h/2,z);
-    b.castShadow=true; b.receiveShadow=true;
-    group.add(b);
-    if (def.theme==='night') {
-      // Collect window spots; one InstancedMesh is much cheaper than thousands of meshes.
-      for (let wy=3; wy<h-2; wy+=4){
-        for (let wx=-w/2+1.2; wx<w/2-1; wx+=2.2){
-          if (rand()>0.35) continue;
-          windowSpots.push({x:x+wx, y:wy, z:z+d/2+0.01, ry:0});
-          windowSpots.push({x:x+wx, y:wy, z:z-d/2-0.01, ry:Math.PI});
-        }
-      }
-    }
-  }
-  if (windowSpots.length) {
-    const winMat=new THREE.MeshBasicMaterial({color:0xfff2a8});
-    const winGeo=new THREE.PlaneGeometry(1,1.4);
-    const inst=new THREE.InstancedMesh(winGeo, winMat, windowSpots.length);
-    const dummy=new THREE.Object3D();
-    windowSpots.forEach((p, i)=>{
-      dummy.position.set(p.x,p.y,p.z);
-      dummy.rotation.set(0,p.ry,0);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
-  }
+  if (def.theme==='mountain') addMountains(group, rand);
+  if (def.theme==='desert') addDunes(group, rand);
+  if (def.theme==='coast') addWater(group);
 }
 
 function addMountains(group, rand) {
@@ -347,32 +244,16 @@ function addDunes(group, rand) {
   }
 }
 
-function addWater(group, samples, rand) {
-  // water plane on one side
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(1600,1600), new THREE.MeshStandardMaterial({color:0x3da9d6, roughness:0.2, metalness:0.1, transparent:true, opacity:0.9}));
-  water.rotation.x=-Math.PI/2; water.position.set(260,-0.3,0);
+function addWater(group) {
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(900,1600), new THREE.MeshStandardMaterial({color:0x1f86b8, roughness:0.08, metalness:0.6}));
+  water.rotation.x=-Math.PI/2; water.position.set(780,0.01,0);
   group.add(water);
-}
-
-function addStreetLights(group, samples, def) {
-  const step = 10;
-  const poleMat=new THREE.MeshStandardMaterial({color:0x9aa6b2, roughness:0.4, metalness:0.6});
-  const lightMat=new THREE.MeshBasicMaterial({color:0xfff2b0});
-  for(let i=0;i<samples.length;i+=step){
-    const p=samples[i]; const side = (i/step)%2===0?1:-1;
-    const x=p.x+p.nx*(def.width/2+1.6)*side;
-    const z=p.z+p.nz*(def.width/2+1.6)*side;
-    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,4.5,8), poleMat);
-    pole.position.set(x,2.25,z); group.add(pole);
-    const arm=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.1,0.1), poleMat);
-    arm.position.set(x - side*0.5,4.4,z); group.add(arm);
-    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,8), lightMat);
-    lamp.position.set(x - side*1.0,4.2,z); group.add(lamp);
-    if (i % 30 === 0) {
-      const pl=new THREE.PointLight(0xffe6a0, 0.8, 40, 2);
-      pl.position.set(x - side*1.0,4.0,z); group.add(pl);
-    }
-  }
+  // asma köprü
+  const red=new THREE.MeshStandardMaterial({color:0xc2452d, roughness:0.5, metalness:0.4});
+  const box=(w,h,d,x,y,z,rx=0)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),red); m.position.set(x,y,z); m.rotation.x=rx; group.add(m); };
+  box(10,2,520,420,14,120);
+  for (const z of [-20,260]) { box(3,70,3,415,35,z); box(3,70,3,425,35,z); box(13,3,3,420,62,z); }
+  for (const [z,a] of [[-95,-0.34],[55,0.34],[185,-0.34],[335,0.34]]) box(0.6,0.6,160,415,41,z,a);
 }
 
 function buildCheckpoints(samples, totalLen, def) {

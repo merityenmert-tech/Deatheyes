@@ -1,4 +1,5 @@
 import { CARS } from './cars.js';
+import { PAINTS, MISSIONS } from './extras.js';
 import { TRACKS, EXPLORE_CONFIG } from './tracks.js';
 
 const KEY = 'deahteyes_save_v1';
@@ -28,6 +29,7 @@ export function defaultSave() {
     ghosts: {},
     settings: { ...DEFAULT_SETTINGS },
     stats: { races: 0, wins: 0 },
+    claimed: {},
   };
 }
 
@@ -40,6 +42,7 @@ function mergeSave(base, raw) {
       const r = raw.ownedCars[id];
       if (!r || typeof r !== 'object') continue;
       if (typeof r.owned === 'boolean') out.ownedCars[id].owned = r.owned;
+      if (PAINTS.includes(r.paint)) out.ownedCars[id].paint = r.paint;
       if (r.upgrades && typeof r.upgrades === 'object') {
         for (const k of ['engine', 'tires', 'nitro']) {
           const v = r.upgrades[k];
@@ -98,6 +101,7 @@ function mergeSave(base, raw) {
       }
     }
   }
+  for (const m of MISSIONS) if (raw.claimed?.[m.id] === true) out.claimed[m.id] = true;
   if (raw.stats && typeof raw.stats === 'object') {
     if (Number.isFinite(raw.stats.races)) out.stats.races = Math.max(0, Math.floor(raw.stats.races));
     if (Number.isFinite(raw.stats.wins)) out.stats.wins = Math.max(0, Math.floor(raw.stats.wins));

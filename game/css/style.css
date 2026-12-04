@@ -212,3 +212,28 @@ button { border: none; cursor: pointer; }
   /* JS toggles the rotate hint; never force it over the game via CSS. */
   .rotate-card { max-width: 88vw; }
 }
+
+/* Joystick */
+.joystick { pointer-events: auto; touch-action: none; position: relative; width: clamp(118px, 34vh, 170px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.05) 40%, rgba(10,16,30,.45) 72%); border: 2px solid rgba(255,255,255,.28); display: flex; align-items: center; justify-content: center; margin: 0 0 6px 10px; }
+.joystick::before, .joystick::after { position: absolute; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: .6; }
+.joystick::before { content: '◀'; left: 8px; }
+.joystick::after { content: '▶'; right: 8px; }
+.joystick-knob { width: 44%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 30%, #ff8a70, #ff4d2e 55%, #9c2410); box-shadow: 0 6px 18px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.5); position: relative; z-index: 1; }
+.stars { color: var(--accent2); letter-spacing: 2px; }
+.career-head { font-size: 12px; font-weight: 800; color: #ffe3a3; }
+.paint-title { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.paint-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.paint { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); }
+.paint.selected { border-color: #fff; box-shadow: 0 0 0 3px var(--accent2); }
+.mission { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); }
+.mission .bar { height: 6px; margin-top: 6px; background: rgba(255,255,255,.12); border-radius: 9px; overflow: hidden; }
+.mission .bar i { display: block; height: 100%; background: var(--good); }
+#menu-main { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; width: min(440px, 62%); }
+#menu-main.hidden { display: none !important; }
+.menu-panel:not(#menu-main) { width: min(520px, 62%); }
+@media (orientation: portrait) { #menu-main, .menu-panel:not(#menu-main) { width: 100%; } }
+@media (orientation: landscape) {
+  .garage-layout { display: grid; grid-template-columns: minmax(130px, 36%) 1fr; gap: 10px; max-height: calc(100vh - 190px); overflow: hidden; }
+  .garage-layout > * { overflow: auto; touch-action: pan-y; max-height: calc(100vh - 190px); min-height: 0; }
+  .garage-layout .car-grid { grid-template-columns: 1fr; align-content: start; }
+}

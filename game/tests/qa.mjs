@@ -21,7 +21,7 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/index.html?debug=1';
-const CACHE_VERSION = 'deahteyes-v3';
+const CACHE_VERSION = 'deahteyes-v4';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 let failures = 0;
@@ -95,7 +95,7 @@ async function drive(page, seconds = 0.9) {
 }
 async function touchBoxes(page) {
   return page.evaluate(() => {
-    const ids = ['btn-left', 'btn-right', 'btn-gas', 'btn-brake', 'btn-drift', 'btn-nitro'];
+    const ids = ['joystick', 'btn-gas', 'btn-brake', 'btn-drift', 'btn-nitro'];
     return ids.map((id) => {
       const r = document.getElementById(id).getBoundingClientRect();
       return { id, x: r.x, y: r.y, w: r.width, h: r.height };
@@ -239,12 +239,12 @@ try {
 
   const cdp = await context.newCDPSession(page);
   const gas = boxes.find((b) => b.id === 'btn-gas');
-  const left = boxes.find((b) => b.id === 'btn-left');
+  const left = boxes.find((b) => b.id === 'joystick');
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
     touchPoints: [
       { x: gas.x + gas.w / 2, y: gas.y + gas.h / 2, id: 1, radiusX: 8, radiusY: 8, force: 1 },
-      { x: left.x + left.w / 2, y: left.y + left.h / 2, id: 2, radiusX: 8, radiusY: 8, force: 1 },
+      { x: left.x + 3, y: left.y + left.h / 2, id: 2, radiusX: 8, radiusY: 8, force: 1 },
     ],
   });
   await sleep(140);
@@ -261,6 +261,9 @@ try {
 
   const dyn = await page.evaluate(() => {
     const g = window.__deahteyes.game;
+    // pistin ortasından başla: önceki dokunmatik adımı arabayı bariyere yaklaştırmış olabilir
+    const s0 = g.track.samples[0];
+    g.player.reset({ x: s0.x, z: s0.z }, Math.atan2(s0.tx, s0.tz));
     g.keys['ArrowUp'] = true;
     g.tick(1.2);
     g.keys['ShiftLeft'] = true;
@@ -308,7 +311,7 @@ try {
   await shot(page, 'qa-settings-phone.png');
 
   // Market, buy, upgrade, persistence.
-  await page.evaluate(() => { const g = window.__deahteyes.game; g.addMoney(30000); g.ui.showMarket(); });
+  await page.evaluate(() => { const g = window.__deahteyes.game; window.__deahteyes.addMoney(30000); g.ui.showMarket(); });
   await sleep(300);
   await shot(page, 'qa-market-phone.png');
   const target = await page.evaluate(() => {
@@ -373,7 +376,7 @@ try {
   check(corrupted.raw === null, 'Broken save is removed', String(corrupted.raw));
 
   // Reset save.
-  await page.evaluate(() => { const g = window.__deahteyes.game; g.addMoney(1000); g.ui.showPanel('settings'); g.ui.syncSettings(); });
+  await page.evaluate(() => { const g = window.__deahteyes.game; window.__deahteyes.addMoney(1000); g.ui.showPanel('settings'); g.ui.syncSettings(); });
   page.once('dialog', (d) => d.accept());
   await page.click('#btn-reset-save');
   await sleep(350);
@@ -468,7 +471,8 @@ try {
   const ghostPlay = await page.evaluate(() => {
     const g = window.__deahteyes.game;
     const m = g.ghostMesh;
-    const mat = m?.material;
+    let mat = m?.material;
+    m?.traverse((o) => { mat = mat || o.material; });
     const before = m ? { x: m.position.x, z: m.position.z } : null;
     g.tick(0.2);
     const after = m ? { x: m.position.x, z: m.position.z } : null;

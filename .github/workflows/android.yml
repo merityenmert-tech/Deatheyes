@@ -30,7 +30,13 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: APK derle
-        run: gradle -p android assembleDebug --no-daemon
+        # indirme sunucusu geçici olarak reddederse bekleyip yeniden dener
+        run: |
+          for deneme in 1 2 3; do
+            gradle -p android assembleDebug --no-daemon && exit 0
+            sleep $((deneme * 60))
+          done
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:

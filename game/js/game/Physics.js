@@ -30,8 +30,8 @@ export function constrainToTrack(car, track, dt = 1 / 60) {
 }
 
 /** Şehirde bina, direk ve ağaçlara çarpma. colliders: {x,z,r} veya {x,z,a,hw,hd} */
-export function collideWorld(car, colliders) {
-  let impact = 0;
+export function collideWorld(car, colliders, dt = 1 / 60) {
+  let impact = 0, wall = null;
   for (const off of [1.25, 0, -1.25]) {
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
     const px = car.pos.x + fx * off, pz = car.pos.z + fz * off;
@@ -57,13 +57,23 @@ export function collideWorld(car, colliders) {
       }
       if (depth <= 0) continue;
       car.pos.x += nx * depth; car.pos.z += nz * depth;
+      wall = { nx, nz };
       const into = car.vel.x * nx + car.vel.z * nz;
       if (into < 0) {
         car.vel.x -= nx * into * 1.2; car.vel.z -= nz * into * 1.2;
         const head = Math.abs(fx * nx + fz * nz);
         impact = Math.max(impact, -into);
-        car.speed *= Math.max(0, 1 - head * Math.min(1, -into / 6));
+        car.speed *= Math.max(0, 1 - head * head * Math.min(1, -into / 6));
       }
+    }
+  }
+  // duvara dayanınca burun duvar boyunca döner: araba olduğu yerde kalmaz
+  if (wall && car.speed > -0.5) {
+    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    if (fx * wall.nx + fz * wall.nz < -0.05) {
+      const side = (fx * -wall.nz + fz * wall.nx) >= 0 ? 1 : -1;
+      const target = Math.atan2(-wall.nz * side + wall.nx * 0.25, wall.nx * side + wall.nz * 0.25);
+      car.yaw = wrapAngle(car.yaw + wrapAngle(target - car.yaw) * Math.min(1, dt * 3.2));
     }
   }
   car.syncMesh();

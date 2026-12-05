@@ -14,10 +14,61 @@ export class HUD {
     this.minimap = document.getElementById('minimap');
     this.mmCtx = this.minimap.getContext('2d');
     this.msgTimer = 0;
+    this.missionEl = document.getElementById('mission-banner');
+    this.popEl = document.getElementById('cash-pop');
+    this.popTimer = 0;
   }
 
   show() { this.el.classList.remove('hidden'); }
-  hide() { this.el.classList.add('hidden'); this.hideMessage(); this.hideCountdown(); }
+  hide() { this.el.classList.add('hidden'); this.hideMessage(); this.hideCountdown(); this.mission(null); this.popEl.classList.add('hidden'); }
+
+  setInfo(top, mid, bottom) { this.lap.textContent = top; this.pos.textContent = mid; this.check.textContent = bottom; }
+
+  mission(title, info = '', bearing = null) {
+    const el = this.missionEl;
+    el.classList.toggle('hidden', !title);
+    if (!title) return;
+    const [arrow, t, i] = [el.querySelector('.mb-arrow'), el.querySelector('.mb-title'), el.querySelector('.mb-info')];
+    if (t.textContent !== title) t.textContent = title;
+    if (i.textContent !== info) i.textContent = info;
+    arrow.style.visibility = bearing === null ? 'hidden' : 'visible';
+    if (bearing !== null) arrow.style.transform = `rotate(${bearing}rad)`;
+  }
+
+  pop(text) {
+    const el = this.popEl;
+    el.textContent = text;
+    el.classList.remove('hidden', 'run'); void el.offsetWidth; el.classList.add('run');
+    clearTimeout(this.popTimer);
+    this.popTimer = setTimeout(() => el.classList.add('hidden'), 1100);
+  }
+
+  /** Keşif haritası: oyuncu ortada, sokaklar ve hedefler çevresinde. */
+  drawCityMap(roads, player, zones, target, balloons) {
+    const ctx = this.mmCtx, w = this.minimap.width, h = this.minimap.height;
+    const scale = w / 260;
+    // ekrandaki yönle aynı olsun: kuzey (+z) yukarıda, +x solda
+    const tx = (x) => w / 2 - (x - player.pos.x) * scale, ty = (z) => h / 2 - (z - player.pos.z) * scale;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(10,18,30,0.65)'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(190,200,215,0.55)'; ctx.lineWidth = 20 * scale;
+    const end = roads[roads.length - 1];
+    ctx.beginPath();
+    for (const v of roads) { ctx.moveTo(tx(v), ty(-end)); ctx.lineTo(tx(v), ty(end)); ctx.moveTo(tx(-end), ty(v)); ctx.lineTo(tx(end), ty(v)); }
+    ctx.stroke();
+    const dot = (x, z, color, r, clampEdge) => {
+      let a = tx(x), b = ty(z);
+      if (clampEdge) { a = Math.max(8, Math.min(w - 8, a)); b = Math.max(8, Math.min(h - 8, b)); }
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(a, b, r, 0, Math.PI * 2); ctx.fill();
+    };
+    for (const q of balloons) if (q.wait <= 0) dot(q.x, q.z, '#5ee7ff', 2.5);
+    for (const q of zones) dot(q.x, q.z, q.discovered ? 'rgba(255,255,255,.55)' : q.color, 6, true);
+    if (target) dot(target.x, target.z, '#5dff8f', 8, true);
+    ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(-player.yaw);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ff4d2e'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
 
   setRaceName(name) { this.raceName.textContent = name; }
   setLap(lap, total) { this.lap.textContent = `Tur ${lap}/${total}`; }

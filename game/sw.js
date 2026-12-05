@@ -1,4 +1,4 @@
-const CACHE_NAME = 'deahteyes-v5';
+const CACHE_NAME = 'deahteyes-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -23,6 +23,9 @@ const ASSETS = [
   './js/utils/math.js',
   './js/utils/geo.js',
   './js/game/City.js',
+  './js/game/Explore.js',
+  './js/game/ExploreCity.js',
+  './js/game/Pickups.js',
   './js/game/People.js',
   './js/lib/GLTFLoader.js',
   './js/lib/SkeletonUtils.js',

@@ -4,9 +4,11 @@ import { Car, createCarMesh } from './Car.js';
 import { buildTrack, nearestTrackInfo } from './Track.js';
 import { buildShowroom } from './Showroom.js';
 import { loadPeople } from './People.js';
-import { buildStreetscape } from './City.js';
+import { ExploreSession } from './Explore.js';
+import { ROADS } from './ExploreCity.js';
+import { createBalloons, trackBalloonSpots } from './Pickups.js';
 import { PAINTS, PAINT_PRICE, MISSIONS } from '../data/extras.js';
-import { constrainToTrack, resolveCarCollisions, nearestSample, collideWorld } from './Physics.js';
+import { constrainToTrack, resolveCarCollisions, nearestSample } from './Physics.js';
 import { AIDriver } from './AI.js';
 import { CameraRig } from './Camera.js';
 import { Particles } from './Particles.js';
@@ -73,6 +75,7 @@ export class Game {
     this.ghostData = null; this.ghostMesh = null; this.ghostPlaybackIndex = 0; this.ghostRecording = null;
 
     this.touch.onFirstInteraction = () => this.onFirstInteraction();
+    document.getElementById('mission-banner').addEventListener('click', () => this.explore?.skipContract());
     this.bindGlobal();
   }
 
@@ -214,6 +217,8 @@ export class Game {
   }
 
   clearWorld() {
+    this.explore?.flush(); this.explore = null; this.balloons = null;
+    this.hud.mission(null);
     if (this.track?.group) { this.renderer.scene.remove(this.track.group); disposeObject(this.track.group); }
     for (const car of this.cars) { this.renderer.scene.remove(car.group); disposeObject(car.group); }
     if (this.ghostMesh) { this.renderer.scene.remove(this.ghostMesh); disposeObject(this.ghostMesh); this.ghostMesh = null; }
@@ -403,6 +408,7 @@ export class Game {
       this.trackDef = getTrackById(trackId);
       this.track = buildTrack(this.trackDef, this.save.settings.quality);
       this.renderer.scene.add(this.track.group);
+      this.balloons = createBalloons(this.track.group, trackBalloonSpots(this.track));
       this.renderer.applyEnvironment(this.trackDef);
       this.raceLaps = this.trackDef.laps || 2;
       this.raceTime = 0;
@@ -490,29 +496,13 @@ export class Game {
       this.rewardsGiven = false;
       this.exploreCollected = { ...(this.save.explore.discovered || {}) };
 
-      // build open world
+      // açık dünya şehri
       this.exploreGroup = new THREE.Group();
       this.renderer.scene.add(this.exploreGroup);
       const def = EXPLORE_CONFIG;
       this.renderer.applyEnvironment(def);
-      // ground
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(900,900), new THREE.MeshStandardMaterial({color:def.ground, roughness:1}));
-      ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; this.exploreGroup.add(ground);
-      // roads grid-ish
-      const roadMat = new THREE.MeshStandardMaterial({color:def.road, roughness:0.9, metalness:0.05});
-      const road1 = new THREE.Mesh(new THREE.PlaneGeometry(26,700), roadMat); road1.rotation.x=-Math.PI/2; road1.position.y=0.02; road1.receiveShadow=true; this.exploreGroup.add(road1);
-      const road2 = new THREE.Mesh(new THREE.PlaneGeometry(700,26), roadMat); road2.rotation.x=-Math.PI/2; road2.position.y=0.02; road2.receiveShadow=true; this.exploreGroup.add(road2);
-      const loop = new THREE.Mesh(new THREE.RingGeometry(150,176,64), roadMat); loop.rotation.x=-Math.PI/2; loop.position.y=0.02; loop.receiveShadow=true; this.exploreGroup.add(loop);
-      // markings
-      for(let z=-340;z<=340;z+=14){ const m=new THREE.Mesh(new THREE.PlaneGeometry(0.7,5), new THREE.MeshBasicMaterial({color:0xffd166})); m.rotation.x=-Math.PI/2; m.position.set(0,0.03,z); this.exploreGroup.add(m); }
-      for(let x=-340;x<=340;x+=14){ const m=new THREE.Mesh(new THREE.PlaneGeometry(5,0.7), new THREE.MeshBasicMaterial({color:0xffd166})); m.rotation.x=-Math.PI/2; m.position.set(x,0.03,0); this.exploreGroup.add(m); }
-
-      // şehir merkezi: binalar, kaldırımlar, insanlar
-      const line = (horizontal) => Array.from({length:110}, (_,i)=>{ const v=-327+i*6; return horizontal ? {x:v,z:0,tx:1,tz:0,nx:0,nz:1,len:6} : {x:0,z:v,tx:0,tz:1,nx:-1,nz:0,len:6}; });
-      const roadDist = (x,z) => Math.min(Math.abs(x), Math.abs(z), Math.abs(Math.hypot(x,z)-163), ...def.zones.map((q)=>Math.hypot(x-q.x,z-q.z)-q.radius+6));
-      let seed = 11; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
-      this.cityAnims = [line(false), line(true)].map((pts)=>buildStreetscape(this.exploreGroup, pts, 13, roadDist, rnd, 'city', this.save.settings.quality));
-      this.colliders = this.cityAnims.flatMap((f)=>f.colliders);
+      this.explore = new ExploreSession(this, this.exploreGroup, def);
+      this.colliders = this.explore.colliders;
 
       // zones
       this.exploreZones = [];
@@ -528,33 +518,22 @@ export class Game {
         this.exploreZones.push({ ...z, ring, pillar, beacon, label, discovered: !!this.save.explore.discovered[z.id] });
       }
 
-      // boundaries markers
-      const wallMat=new THREE.MeshStandardMaterial({color:0x8892a0, roughness:0.8});
-      for(let i=0;i<36;i++){
-        const a=(i/36)*Math.PI*2; const r=360;
-        const post=new THREE.Mesh(new THREE.BoxGeometry(1,2.5,1), wallMat);
-        post.position.set(Math.cos(a)*r,1.25,Math.sin(a)*r); this.exploreGroup.add(post);
-      }
-
       // player car
       const playerDef = this.getPlayerCarDef();
       const playerStats = this.getPlayerStats();
       this.player = new Car(playerDef, playerStats, { isPlayer:true, name:'Sen' });
-      this.player.reset({x:0,z:-40}, 0);
+      this.player.reset({x:-5,z:-40}, 0);
       this.cars = [this.player];
       this.renderer.scene.add(this.player.group);
 
-      // make a fake track for minimap bounds (sample circle)
-      this.track = { samples: Array.from({length:80}, (_,i)=>{ const a=(i/80)*Math.PI*2; return {x:Math.cos(a)*260,z:Math.sin(a)*260,s:0,tx:0,tz:1,nx:1,nz:0}; }), totalLen:1, checkpoints:[], width:30, half:15, closed:true };
+      this.track = null;
 
       this.state = 'explore';
       this.worldTime = 0;
       this.hud.show();
       this.hud.setRaceName('Keşif Modu');
-      this.hud.setLap(1,1);
-      this.hud.setPos(1,1);
-      this.hud.setCheck(Object.values(this.save.explore.discovered||{}).filter(Boolean).length, this.exploreZones.length);
-      this.hud.showMessage('Keşif alanına hoş geldin! İşaretleri bul.', 2600);
+      this.updateExploreInfo();
+      this.hud.showMessage('Şehir senin! Kır, topla, görevleri yap.', 2600);
       this.touch.show();
       this.ui.hideAllScreens();
       this.ui.showPause(false);
@@ -584,6 +563,7 @@ export class Game {
 
   pause() {
     if (this.state !== 'racing' && this.state !== 'explore' && this.state !== 'countdown') return;
+    this.explore?.flush();
     this.prevState = this.state;
     this.state = 'paused';
     this.ui.showPause(true);
@@ -688,7 +668,7 @@ export class Game {
 
     this.worldTime = (this.worldTime || 0) + dt;
     this.track?.animate?.(dt, this.worldTime, this.player?.pos);
-    if (this.state === 'explore') this.cityAnims?.forEach((f) => f(dt, this.worldTime, this.player?.pos));
+    if (this.state === 'explore') this.explore?.city.animate(dt, this.worldTime, this.player?.pos);
 
     if (this.state === 'racing') this.updateRace(dt);
     if (this.state === 'explore') this.updateExplore(dt);
@@ -749,6 +729,13 @@ export class Game {
         this.player.collisionCooldown = 0.25;
       }
     }
+
+    this.balloons?.update(dt, this.worldTime, this.cars, (car) => {
+      if (!car.isPlayer) return;
+      this.save.stats.balloons = (this.save.stats.balloons || 0) + 1;
+      this.audio.playBalloon();
+      this.hud.pop('NİTRO!');
+    });
 
     this.updateStandings();
     this.particles.update(dt);
@@ -953,25 +940,15 @@ export class Game {
     }
   }
 
+  updateExploreInfo() {
+    const found = Object.values(this.save.explore.discovered || {}).filter(Boolean).length;
+    this.hud.setInfo('Serbest Sürüş', `+${formatMoney(this.explore?.earned || 0)}`, `Nokta ${found}/${this.exploreZones.length}`);
+  }
+
   updateExplore(dt) {
     const ctrl = this.getInput();
     this.player.applyControl(ctrl, dt, 1);
-    // keep in bounds
-    const maxR = 360;
-    const d = Math.sqrt(this.player.pos.x*this.player.pos.x + this.player.pos.z*this.player.pos.z);
-    if (d > maxR) {
-      const nx = this.player.pos.x/d, nz=this.player.pos.z/d;
-      this.player.pos.x = nx*maxR; this.player.pos.z = nz*maxR;
-      this.player.speed *= 0.8;
-      this.player.vel.x *= 0.8; this.player.vel.z *= 0.8;
-    }
-    const impact = collideWorld(this.player, this.colliders || []);
-    if (impact > 4 && this.player.collisionCooldown <= 0) {
-      this.audio.playCollision(Math.min(1.2, impact / 18));
-      this.cameraRig.hit(Math.min(0.6, impact / 40));
-      this.player.collisionCooldown = 0.35;
-    }
-    this.player.collisionCooldown = Math.max(0, this.player.collisionCooldown - dt);
+    this.explore.update(dt, ctrl);
     this.particles.update(dt);
     this.cameraRig.update(this.player, dt);
     this.keepCameraOutside();
@@ -1004,19 +981,14 @@ export class Game {
         this.ui.showToast(`${z.name} keşfedildi!${rewardText}${unlockedName ? ` · ${unlockedName} açıldı!` : ''}`, 3200);
         this.persist();
         this.ui.updateMoney();
-        this.hud.setCheck(Object.values(this.save.explore.discovered).filter(Boolean).length, this.exploreZones.length);
       }
     }
 
     // HUD
     this.hud.setSpeed(this.player.getSpeedKmh());
     this.hud.setNitro(this.player.nitro);
-    this.hud.setPos(1,1);
-    this.hud.setLap(1,1);
-    this.hud.setCheck(Object.values(this.save.explore.discovered).filter(Boolean).length, this.exploreZones.length);
-    // minimap for explore: show zones as checkpoints
-    const fakeTrack = { samples: Array.from({length:120}, (_,i)=>{ const a=(i/120)*Math.PI*2; return {x:Math.cos(a)*360,z:Math.sin(a)*360}; }), closed:true };
-    this.hud.drawMinimap(fakeTrack, [this.player], this.player, this.exploreZones.map(z=>({x:z.x,z:z.z})));
+    this.updateExploreInfo();
+    this.hud.drawCityMap(ROADS, this.player, this.exploreZones, this.explore.contract?.target, this.explore.balloons.list);
 
     const speedRatio = Math.min(1, Math.abs(this.player.speed) / this.player.maxSpeedMs());
     this.audio.updateEngine(speedRatio, ctrl.throttle, this.player.drift, this.player.nitroActive, this.player.speed > 0.5 ? ctrl.brake : 0, this.player.slip);

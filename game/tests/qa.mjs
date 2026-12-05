@@ -21,7 +21,7 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/index.html?debug=1';
-const CACHE_VERSION = 'deahteyes-v5';
+const CACHE_VERSION = 'deahteyes-v6';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 let failures = 0;

@@ -13,7 +13,7 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
-function facade(r, wall, night, shop) {
+export function facade(r, wall, night, shop) {
   const lit = [];
   const map = canvasTex(128, 256, (x) => {
     x.fillStyle = wall; x.fillRect(0, 0, 128, 256);
@@ -39,7 +39,7 @@ function facade(r, wall, night, shop) {
 }
 
 // Aynı geometriyi çok kez çizmek için toplayıcı
-class Batch {
+export class Batch {
   constructor() { this.map = new Map(); }
   add(key, geo, mat, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, color = null) {
     let e = this.map.get(key);

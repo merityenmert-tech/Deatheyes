@@ -117,6 +117,35 @@ export class GameAudio {
     });
   }
 
+  /** Kırılan eşyanın sesi: cam şıngırtısı, metal ya da tahta */
+  playSmash(type) {
+    if (!this.enabled || !this.ctx || !this.started) return;
+    const t = this.ctx.currentTime;
+    const tone = (f, v, d, delay = 0, wave = 'sine') => {
+      const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.type = wave; osc.frequency.setValueAtTime(f * (0.9 + Math.random() * 0.2), t + delay);
+      g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(v, t + delay);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + d);
+      osc.connect(g); g.connect(this.master); osc.start(t + delay); osc.stop(t + delay + d + 0.02);
+    };
+    if (type === 'glass' || type === 'lamp') {
+      this.playNoise({ duration: 0.35, freq: 5200, type: 'highpass', gain: 0.22, sweep: 0.7 });
+      for (let i = 0; i < 9; i++) tone(2200 + Math.random() * 4200, 0.03, 0.08 + Math.random() * 0.14, Math.random() * 0.3);
+      if (type === 'lamp') { this.playNoise({ duration: 0.2, freq: 300, type: 'lowpass', gain: 0.35, sweep: 0.4 }); tone(420, 0.07, 0.4); tone(655, 0.04, 0.35); }
+    } else if (type === 'hydrant') {
+      this.playNoise({ duration: 0.9, freq: 1800, type: 'bandpass', gain: 0.16, sweep: 0.6 }); tone(520, 0.07, 0.25);
+    } else {
+      this.playNoise({ duration: 0.16, freq: 750, type: 'bandpass', gain: 0.4, sweep: 0.4 });
+      tone(140, 0.14, 0.12, 0, 'triangle'); tone(330, 0.05, 0.09, 0.04, 'triangle');
+    }
+  }
+
+  playBalloon() {
+    if (!this.enabled || !this.ctx || !this.started) return;
+    this.playNoise({ duration: 0.07, freq: 1500, type: 'bandpass', gain: 0.3, sweep: 0.5 });
+    this.playNoise({ duration: 0.5, freq: 500, type: 'bandpass', gain: 0.18, sweep: 4 });
+  }
+
   playUi() {
     if (!this.enabled || !this.ctx || !this.started) return;
     const osc = this.ctx.createOscillator();

@@ -33,6 +33,13 @@ Deahteyes, tarayıcıda çalışan, mobil/masaüstü uyumlu, PWA destekli 3D arc
 - Seyirci ve yayalar: KayKit karakterleri (CC0, `assets/models/KAYKIT-LICENSE.txt`), silahsız ve farklı renklerde.
 - Garaj, market ve araç seçiminde şeffaf paneller.
 
+## v4
+- Keşif modu yeni açık dünya: 7x7 sokak ızgarası, ara sokaklar, parklar, meydanlar, rampalar, trafik.
+- Kırılabilir vitrin camı, sokak lambası, bank, musluk, çöp kutusu, duba, sandık ve tezgâh; her biri para verir, seri kırmada çarpan.
+- Anlık görevler (kurye, yıkım, balon avı, radar, vitrin, atlayış) ve görev menüsünde yeni ödüllü hedefler.
+- Yarışlarda ve keşifte nitro balonları.
+- Daha geniş pistler; düşük hızda daha dengeli dönüş; duvara dayanan araba duvar boyunca kayar.
+
 ## Çalıştırma
 Statik dosyalarla çalışır. Klasör içinde bir yerel sunucu başlatın:
 

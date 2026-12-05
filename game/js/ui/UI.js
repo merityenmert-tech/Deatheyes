@@ -239,7 +239,9 @@ export class UIManager {
     const list = document.getElementById('mission-list');
     list.innerHTML = '';
     const s = this.game.save;
-    MISSIONS.forEach((m) => {
+    // ödülü hazır olanlar üstte, alınanlar altta
+    const order = (m) => (s.claimed[m.id] ? 2 : m.value(s) >= m.goal ? 0 : 1);
+    [...MISSIONS].sort((a, b) => order(a) - order(b)).forEach((m) => {
       const v = Math.min(m.goal, m.value(s)), claimed = !!s.claimed[m.id];
       const el = document.createElement('div');
       el.className = 'mission';

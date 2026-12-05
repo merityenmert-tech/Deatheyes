@@ -276,7 +276,7 @@ export class Car {
     this.lap = 1; this.nextCheckpoint = 0; this.lastS = 0; this.totalProgress = 0;
     this.bestLap = null; this.lapStartTime = 0;
     this.collisionCooldown = 0;
-    this.slip = 0; this.touchingWall = false; this.stuckTime = 0; this.wrongTime = 0; this.estimated = false;
+    this.slip = 0; this.boost = 0; this.touchingWall = false; this.stuckTime = 0; this.wrongTime = 0; this.estimated = false;
     this.syncMesh();
   }
 
@@ -301,9 +301,10 @@ export class Car {
 
     // Nitro
     const wantsNitro = !!ctrl.nitro && this.nitro > 0.02 && (ctrl.throttle > 0.1) && Math.abs(this.speed) > 3;
-    this.nitroActive = wantsNitro;
-    if (wantsNitro) this.nitro -= dt * (0.18 / (stats.nitroCapacity / 5));
-    else this.nitro = clamp(this.nitro + dt * 0.035 * (drifting ? 1.6 : 1), 0, 1);
+    this.boost = Math.max(0, (this.boost || 0) - dt);
+    this.nitroActive = wantsNitro || (this.boost > 0 && ctrl.throttle > 0.1);
+    if (wantsNitro && !this.boost) this.nitro -= dt * (0.18 / (stats.nitroCapacity / 5));
+    else this.nitro = clamp(this.nitro + dt * 0.022 * (drifting ? 1.6 : 1), 0, 1);
 
     const maxSpeed = this.maxSpeedMs() * (this.nitroActive ? (1 + (stats.nitroPower - 5) * 0.012) : 1) * surface;
     const accel = (4.5 + stats.accel * 1.25) * (this.nitroActive ? 1.35 : 1);
@@ -332,7 +333,8 @@ export class Car {
 
     // dönüş: düşük hızda da döner, yüksek hızda yumuşar
     const abs = Math.abs(this.speed);
-    const response = clamp(abs / 6, 0, 1) * (1 - 0.42 * clamp(abs / 55, 0, 1));
+    // düşük hızda olduğu yerde fırıl fırıl dönmesin
+    const response = clamp(abs / 13, 0, 1) * (1 - 0.42 * clamp(abs / 55, 0, 1));
     const yawRate = (this.steerAngle / 0.55) * (1.7 + stats.handling * 0.09) * response * (drifting ? 1.35 : 1);
     this.yaw = wrapAngle(this.yaw + yawRate * dt * (this.speed >= 0 ? 1 : -1));
     // lastik tutuşu: hız vektörü burnun baktığı yöne hızla oturur, driftte kayar

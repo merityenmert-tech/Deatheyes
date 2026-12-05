@@ -270,3 +270,15 @@ button { border: none; cursor: pointer; }
 @media (max-height: 430px) { #menu-screen.showcase .car-grid { max-height: calc(100vh - 175px); } }
 @media (orientation: portrait) { #menu-screen.showcase .menu-panel { width: 100%; } }
 #menu-screen.showcase .car-name { color: #fff !important; }
+
+/* v4 keşif görevleri ve kazanç bildirimi */
+.mission-banner { position: absolute; left: 50%; top: calc(68px + var(--safe-t)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(430px, 58vw); padding: 6px 12px; text-align: left; color: #fff; background: rgba(8,18,24,.62); border: 1px solid rgba(93,255,143,.55); border-radius: 14px; pointer-events: auto; position: absolute; z-index: 40; }
+.mission-banner.hidden, .cash-pop.hidden { display: none; }
+.mb-arrow { color: #5dff8f; font-size: 24px; line-height: 1; display: inline-block; }
+.mb-title { display: block; font-size: 12.5px; font-weight: 800; }
+.mb-info { display: block; font-size: 12px; color: #b9f7cd; font-variant-numeric: tabular-nums; }
+.mb-skip { font-size: 10px; color: #cbd5e1; white-space: nowrap; border-left: 1px solid rgba(255,255,255,.2); padding-left: 8px; }
+.cash-pop { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); font-weight: 900; font-size: clamp(16px, 3vw, 24px); color: #ffe066; text-shadow: 0 2px 6px #000; white-space: nowrap; pointer-events: none; }
+.cash-pop.run { animation: cash 1.1s ease-out forwards; }
+@keyframes cash { 0% { opacity: 0; margin-top: 14px; } 15% { opacity: 1; margin-top: 0; } 75% { opacity: 1; } 100% { opacity: 0; margin-top: -26px; } }
+#hud .race-msg { top: 34%; }

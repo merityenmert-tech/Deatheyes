@@ -104,7 +104,9 @@ function mergeSave(base, raw) {
   for (const m of MISSIONS) if (raw.claimed?.[m.id] === true) out.claimed[m.id] = true;
   if (raw.stats && typeof raw.stats === 'object') {
     if (Number.isFinite(raw.stats.races)) out.stats.races = Math.max(0, Math.floor(raw.stats.races));
-    if (Number.isFinite(raw.stats.wins)) out.stats.wins = Math.max(0, Math.floor(raw.stats.wins));
+    for (const k of ['wins', 'broken', 'glass', 'lamps', 'balloons', 'jumps', 'deliveries', 'contracts']) {
+      if (Number.isFinite(raw.stats[k])) out.stats[k] = Math.max(0, Math.floor(raw.stats[k]));
+    }
   }
   return out;
 }

@@ -168,7 +168,8 @@ export class Game {
   }
 
   registerSW() {
-    if ('serviceWorker' in navigator) {
+    // Android uygulamasında dosyalar APK'dan gelir; önbellek eski sürümü göstermesin
+    if ('serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net') {
       navigator.serviceWorker.register('./sw.js').catch((err)=>console.warn('SW kaydı başarısız', err));
     }
   }

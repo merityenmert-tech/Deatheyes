@@ -27,13 +27,13 @@ export function buildShowroom() {
   mesh(new THREE.RingGeometry(R - 6, R + 6, 96).rotateX(-Math.PI / 2), std({ color: 0x2f343c, roughness: 0.85 }), 0, 0.02, 0);
   const outer = ring.map((p) => ({ ...p }));
   const city = buildStreetscape(group, outer, 6, (x, z) => { const d = Math.hypot(x, z); return d < R ? (d > 22 && d < R - 8 ? R - d : 0) : d - R; }, r, 'night', 'medium');
-  const staff = createCrowd(group, [[-7, -4], [-8.2, -2.8], [6.5, -7], [8, 5.5], [-5, 8.5], [10, -1]].map(([x, z], i) => ({ x, z, y: 0, ry: Math.atan2(-x, -z), cheer: i % 3 === 0 })), r);
+  const staff = createCrowd(group, [[-5.6, -2.6], [-6.2, -0.9], [-3.4, -6.2], [-1.2, -6.8], [-8, 3], [6.5, -7], [8, 5.5], [-5, 6.5], [10, -1], [2, -8.5]].map(([x, z], i) => ({ x, z, y: 0, ry: Math.atan2(-x, -z), cheer: i % 3 === 0 })), r);
   let car = null;
   return {
     group,
     setCar(def) {
       const yaw = car ? car.rotation.y : 0.6;
-      if (car) { group.remove(car); car.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
+      if (car) { group.remove(car); car.traverse((o) => { if (!o.geometry?.userData.shared) o.geometry?.dispose(); o.material?.dispose?.(); }); }
       car = createCarMesh(def).group;
       car.position.y = 0.22; car.rotation.y = yaw;
       group.add(car);

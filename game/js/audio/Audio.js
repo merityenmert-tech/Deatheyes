@@ -1,3 +1,5 @@
+import { buildDriveRig } from './DriveRig.js';
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -62,44 +64,24 @@ export class GameAudio {
     else if (this.musicMode) this.startMusic(this.musicMode);
   }
 
+  /** Motor ve yol sesleri: sürekli dönen katmanlar */
   ensureEngine() {
     if (!this.ctx || !this.master || this.engineGain) return;
-    this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.value = 0.0001;
-    this.engineFilter = this.ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 500;
-    this.engineOsc = this.ctx.createOscillator();
-    this.engineOsc.type = 'sawtooth';
-    this.engineOsc2 = this.ctx.createOscillator();
-    this.engineOsc2.type = 'square';
-    this.engineOsc2.detune.value = 8;
-    const g2 = this.ctx.createGain(); g2.gain.value = 0.18;
-    this.engineOsc.connect(this.engineFilter);
-    this.engineOsc2.connect(g2); g2.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.master);
-    this.engineOsc.start();
-    this.engineOsc2.start();
+    this.rig = buildDriveRig(this.ctx, this.master, this.noiseBuffer);
+    this.engineGain = this.rig.engine;
+    this.gear = 0;
   }
 
-  updateEngine(speedRatio, throttle, drifting, nitro) {
+  updateEngine(speedRatio, throttle, drifting, nitro, brake = 0, slip = 0, dt = 1 / 60) {
     if (!this.enabled || !this.ctx || !this.started) return;
     this.ensureEngine();
-    if (!this.engineGain) return;
-    const t = this.ctx.currentTime;
-    const base = 55 + speedRatio * 180 + throttle * 40 + (nitro ? 60 : 0);
-    this.engineOsc.frequency.setTargetAtTime(base, t, 0.06);
-    this.engineOsc2.frequency.setTargetAtTime(base * 0.5, t, 0.06);
-    this.engineFilter.frequency.setTargetAtTime(400 + speedRatio * 2200 + (nitro ? 800 : 0), t, 0.08);
-    const vol = 0.03 + speedRatio * 0.07 + throttle * 0.04 + (drifting ? 0.015 : 0);
-    this.engineGain.gain.setTargetAtTime(vol, t, 0.08);
+    if (!this.rig) return;
+    const gear = this.rig.update({ speedRatio, throttle, drifting, nitro, brake, slip, gear: this.gear });
+    if (gear > this.gear && throttle) this.playNoise({ duration: 0.09, freq: 320, type: 'lowpass', gain: 0.12, sweep: 0.5 });
+    this.gear = gear;
   }
 
-  stopEngine() {
-    if (!this.engineGain || !this.ctx) return;
-    this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.1);
-  }
+  stopEngine() { this.rig?.silence(); }
 
   playNoise({ duration=0.2, freq=800, type='bandpass', gain=0.2, sweep=0.5 }) {
     if (!this.enabled || !this.ctx || !this.started || !this.noiseBuffer) return;
@@ -117,24 +99,22 @@ export class GameAudio {
     src.stop(this.ctx.currentTime + duration);
   }
 
+  /** Metal-gövde çarpışması: tok darbe + kırılma hışırtısı + saç tınlaması */
   playCollision(strength=1) {
-    const s = Math.max(0.2, Math.min(1.5, strength));
-    this.playNoise({ duration: 0.18 + s * 0.08, freq: 220, type: 'lowpass', gain: 0.18 * s, sweep: 0.3 });
+    const s = Math.max(0.2, Math.min(1.4, strength));
+    this.playNoise({ duration: 0.22 + s * 0.12, freq: 380, type: 'lowpass', gain: 0.5 * s, sweep: 0.25 });
+    this.playNoise({ duration: 0.12, freq: 2600, type: 'bandpass', gain: 0.16 * s, sweep: 0.5 });
     if (!this.enabled || !this.ctx || !this.started) return;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(120 + s * 40, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.2);
-    g.gain.setValueAtTime(0.12 * s, this.ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.22);
-    osc.connect(g); g.connect(this.master);
-    osc.start(); osc.stop(this.ctx.currentTime + 0.23);
-  }
-
-  playSkid(intensity=1) {
-    const i = Math.max(0.1, Math.min(1, intensity));
-    this.playNoise({ duration: 0.08, freq: 1800, type: 'highpass', gain: 0.025 * i, sweep: 0.8 });
+    const t = this.ctx.currentTime;
+    [[68, 0.22, 0.28], [311, 0.05, 0.16], [487, 0.035, 0.22], [853, 0.02, 0.12]].forEach(([f, v, d]) => {
+      const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.frequency.setValueAtTime(f * (0.94 + Math.random() * 0.12), t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.7, t + d);
+      g.gain.setValueAtTime(v * s, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      osc.connect(g); g.connect(this.master);
+      osc.start(t); osc.stop(t + d + 0.02);
+    });
   }
 
   playUi() {
@@ -196,16 +176,16 @@ export class GameAudio {
     const bass = mode === 'race' ? raceBass : menuBass;
     const leadGain = mode === 'race' ? 0.028 : 0.022;
     const bassGain = mode === 'race' ? 0.03 : 0.024;
-    this.musicGain.gain.setTargetAtTime(mode === 'race' ? 0.22 : 0.18, this.ctx.currentTime, 0.08);
+    this.musicGain.gain.setTargetAtTime(mode === 'race' ? 0.16 : 0.18, this.ctx.currentTime, 0.08);
     const tick = () => {
       if (!this.enabled || !this.musicEnabled || !this.ctx || !this.started) return;
       const t0 = this.ctx.currentTime + 0.02;
       const i = this.musicStep;
       const lf = lead[i % lead.length];
       const bf = bass[i % bass.length];
-      this._musicNote(lf, t0, stepDur * 0.9, leadGain, mode === 'race' ? 'sawtooth' : 'triangle');
+      this._musicNote(lf, t0, stepDur * 0.9, leadGain * 0.7, 'sine');
       if (i % 2 === 0) this._musicNote(bf, t0, stepDur * 1.8, bassGain, 'triangle');
-      if (mode === 'race' && i % 4 === 0) this.playNoise({ duration: 0.04, freq: 2200, type: 'highpass', gain: 0.01, sweep: 0.6 });
+      if (mode === 'race' && i % 4 === 0) this.playNoise({ duration: 0.04, freq: 2200, type: 'highpass', gain: 0.006, sweep: 0.6 });
       this.musicStep = (i + 1) % 64;
     };
     tick();

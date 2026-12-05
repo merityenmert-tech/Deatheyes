@@ -84,6 +84,9 @@ export class UIManager {
   }
   hideAllScreens() { for (const el of Object.values(this.screens)) el.classList.add('hidden'); }
   showPanel(name) {
+    // araba seçilen ekranlar şeffaf: arkadaki 3D araba görünür
+    this.game.showcase = ['garage', 'market', 'carSelect', 'car-select'].includes(name);
+    document.getElementById('menu-screen').classList.toggle('showcase', this.game.showcase);
     for (const [k,el] of Object.entries(this.panels)) el.classList.toggle('hidden', k!==name);
     this.screens.menu.classList.remove('hidden');
     this.screens.loading.classList.add('hidden');

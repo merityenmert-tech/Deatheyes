@@ -11,6 +11,14 @@ export const CARS = [
   { id:'kobra', name:'Kobra', type:'Hyper', price:32000, color:'#ff006e', maxSpeed:212, accel:9.6, handling:8.8, nitroPower:9.4, nitroCapacity:5.8, body:{w:1.9,h:0.44,l:4.2,wheel:0.36} },
   { id:'golge', name:'Gölge', type:'Gece Yarış', price:26000, color:'#3a86ff', maxSpeed:205, accel:9.1, handling:8.9, nitroPower:9.0, nitroCapacity:5.6, body:{w:1.86,h:0.45,l:4.12,wheel:0.36} },
   { id:'kumru', name:'Kumru', type:'Ralli', price:14000, color:'#ffd166', maxSpeed:176, accel:8.0, handling:8.5, nitroPower:7.5, nitroCapacity:5.4, body:{w:1.86,h:0.58,l:4.0,wheel:0.37} },
+  { id:'efe', name:'Efe', type:'Pikap', price:12500, color:'#c1121f', maxSpeed:163, accel:7.1, handling:6.5, nitroPower:7.2, nitroCapacity:6.4, body:{w:1.98,h:0.74,l:4.6,wheel:0.41} },
+  { id:'nostalji', name:'Nostalji', type:'Klasik', price:9500, color:'#2a6f6b', maxSpeed:158, accel:7.0, handling:6.9, nitroPower:6.8, nitroCapacity:5.0, body:{w:1.8,h:0.58,l:4.15,wheel:0.36} },
+  { id:'meltem', name:'Meltem', type:'Roadster', price:18500, color:'#f8fafc', maxSpeed:186, accel:8.6, handling:8.7, nitroPower:7.8, nitroCapacity:4.8, body:{w:1.82,h:0.44,l:3.9,wheel:0.35} },
+  { id:'sultan', name:'Sultan', type:'Limuzin', price:24000, color:'#0b0b0f', maxSpeed:184, accel:7.6, handling:6.7, nitroPower:8.0, nitroCapacity:7.0, body:{w:1.94,h:0.56,l:5.3,wheel:0.38} },
+  { id:'yolcu', name:'Yolcu', type:'Minivan', price:7000, color:'#e9c46a', maxSpeed:154, accel:6.9, handling:6.5, nitroPower:6.6, nitroCapacity:6.6, body:{w:1.92,h:0.8,l:4.4,wheel:0.36} },
+  { id:'cakal', name:'Çakal', type:'Buggy', price:16000, color:'#80b918', maxSpeed:174, accel:8.8, handling:8.6, nitroPower:7.6, nitroCapacity:5.2, body:{w:1.9,h:0.5,l:3.5,wheel:0.43} },
+  { id:'atmaca', name:'Atmaca', type:'Gran Turismo', price:29000, color:'#9d0208', maxSpeed:207, accel:9.2, handling:8.7, nitroPower:9.0, nitroCapacity:6.0, body:{w:1.92,h:0.46,l:4.5,wheel:0.37} },
+  { id:'simsek', name:'Şimşek', type:'Formula', price:48000, color:'#ff7a00', maxSpeed:228, accel:10.0, handling:9.6, nitroPower:9.6, nitroCapacity:5.0, body:{w:1.95,h:0.34,l:4.5,wheel:0.38} },
 ];
 
 export const AI_DRIVERS = [

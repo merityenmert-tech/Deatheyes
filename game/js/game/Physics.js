@@ -1,29 +1,73 @@
-import { clamp } from '../utils/math.js';
+import { clamp, wrapAngle } from '../utils/math.js';
 
-export function constrainToTrack(car, track) {
-  // keep car near road; push back toward centerline if outside width
+export function constrainToTrack(car, track, dt = 1 / 60) {
   const p = nearestSample(track, car.pos);
-  const dx = car.pos.x - p.x;
-  const dz = car.pos.z - p.z;
-  const lateral = dx * p.nx + dz * p.nz;
+  const lateral = (car.pos.x - p.x) * p.nx + (car.pos.z - p.z) * p.nz;
   const limit = track.half - 1.2;
   let collided = false;
   if (Math.abs(lateral) > limit) {
-    const push = (Math.abs(lateral) - limit) * Math.sign(lateral);
+    const side = Math.sign(lateral);
+    const push = (Math.abs(lateral) - limit) * side;
     car.pos.x -= p.nx * push;
     car.pos.z -= p.nz * push;
-    // damp velocity into track direction
-    const forwardX = Math.sin(car.yaw);
-    const forwardZ = Math.cos(car.yaw);
-    // reflect lateral component
-    car.vel.x -= p.nx * (car.vel.x * p.nx + car.vel.z * p.nz) * 1.2;
-    car.vel.z -= p.nz * (car.vel.x * p.nx + car.vel.z * p.nz) * 1.2;
-    car.speed *= 0.86;
-    collided = true;
-  }
-  // soft ground outside
+    const out = (car.vel.x * p.nx + car.vel.z * p.nz) * side;
+    if (out > 0) { car.vel.x -= p.nx * side * out * 1.15; car.vel.z -= p.nz * side * out * 1.15; }
+    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    const into = (fx * p.nx + fz * p.nz) * side * (car.speed < 0 ? -1 : 1);
+    // bariyer boyunca kaydır: burun yol yönüne döner, araba sıkışmaz
+    const dir = fx * p.tx + fz * p.tz < -0.7 ? -1 : 1;
+    const tx = p.tx * dir - p.nx * side * 0.2, tz = p.tz * dir - p.nz * side * 0.2;
+    car.yaw = wrapAngle(car.yaw + wrapAngle(Math.atan2(tx, tz) - car.yaw) * Math.min(1, dt * 5));
+    if (into > 0) {
+      car.speed *= car.touchingWall ? 1 - (0.35 + into * 1.4) * dt : 1 - into * 0.4;
+      collided = !car.touchingWall && into > 0.12;
+    }
+    car.touchingWall = true;
+    car.syncMesh();
+  } else if (Math.abs(lateral) < limit - 0.4) car.touchingWall = false;
   const off = Math.max(0, Math.abs(lateral) - (track.half - 2.5));
   return { collided, offRoad: off > 0.1, lateral, sample: p };
+}
+
+/** Şehirde bina, direk ve ağaçlara çarpma. colliders: {x,z,r} veya {x,z,a,hw,hd} */
+export function collideWorld(car, colliders) {
+  let impact = 0;
+  for (const off of [1.25, 0, -1.25]) {
+    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    const px = car.pos.x + fx * off, pz = car.pos.z + fz * off;
+    const rad = 0.95;
+    for (const c of colliders) {
+      const dx = px - c.x, dz = pz - c.z;
+      const reach = (c.r ?? Math.hypot(c.hw, c.hd)) + rad;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      let nx, nz, depth;
+      if (c.r !== undefined) {
+        const d = Math.hypot(dx, dz) || 0.001;
+        depth = c.r + rad - d; nx = dx / d; nz = dz / d;
+      } else {
+        const cos = Math.cos(c.a), sin = Math.sin(c.a);
+        const lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
+        const qx = clamp(lx, -c.hw, c.hw), qz = clamp(lz, -c.hd, c.hd);
+        let ux = lx - qx, uz = lz - qz;
+        const d = Math.hypot(ux, uz);
+        if (d > 0.001) { depth = rad - d; ux /= d; uz /= d; }
+        else if (c.hw - Math.abs(lx) < c.hd - Math.abs(lz)) { depth = c.hw - Math.abs(lx) + rad; ux = Math.sign(lx) || 1; uz = 0; }
+        else { depth = c.hd - Math.abs(lz) + rad; ux = 0; uz = Math.sign(lz) || 1; }
+        nx = ux * cos + uz * sin; nz = -ux * sin + uz * cos;
+      }
+      if (depth <= 0) continue;
+      car.pos.x += nx * depth; car.pos.z += nz * depth;
+      const into = car.vel.x * nx + car.vel.z * nz;
+      if (into < 0) {
+        car.vel.x -= nx * into * 1.2; car.vel.z -= nz * into * 1.2;
+        const head = Math.abs(fx * nx + fz * nz);
+        impact = Math.max(impact, -into);
+        car.speed *= Math.max(0, 1 - head * Math.min(1, -into / 6));
+      }
+    }
+  }
+  car.syncMesh();
+  return impact;
 }
 
 export function nearestSample(track, pos) {
@@ -52,22 +96,22 @@ export function resolveCarCollisions(cars) {
       const a=cars[i], b=cars[j];
       const dx=b.pos.x-a.pos.x, dz=b.pos.z-a.pos.z;
       let dist=Math.sqrt(dx*dx+dz*dz);
-      const minDist = (a.radius + b.radius) * 0.85;
+      const minDist = (a.radius + b.radius) * 0.68;
       if (dist < 0.0001) { dist=0.0001; }
       if (dist < minDist) {
         const nx=dx/dist, nz=dz/dist;
-        const overlap = (minDist - dist);
-        const push = overlap * 0.5;
+        const push = (minDist - dist) * 0.5;
         a.pos.x -= nx*push; a.pos.z -= nz*push;
         b.pos.x += nx*push; b.pos.z += nz*push;
-        // velocity exchange along normal
-        const va = a.vel.x*nx + a.vel.z*nz;
-        const vb = b.vel.x*nx + b.vel.z*nz;
-        const impulse = (vb - va) * 0.7;
-        a.vel.x += impulse*nx; a.vel.z += impulse*nz;
-        b.vel.x -= impulse*nx; b.vel.z -= impulse*nz;
-        a.speed *= 0.92; b.speed *= 0.92;
-        events.push({ a,b, strength: clamp(overlap*0.6, 0.2, 1.2), x:(a.pos.x+b.pos.x)/2, z:(a.pos.z+b.pos.z)/2 });
+        const closing = (a.vel.x - b.vel.x)*nx + (a.vel.z - b.vel.z)*nz;
+        if (closing > 0) {
+          const imp = closing * 0.55;
+          a.vel.x -= imp*nx; a.vel.z -= imp*nz;
+          b.vel.x += imp*nx; b.vel.z += imp*nz;
+          a.speed -= imp * (Math.sin(a.yaw)*nx + Math.cos(a.yaw)*nz) * 0.4;
+          b.speed += imp * (Math.sin(b.yaw)*nx + Math.cos(b.yaw)*nz) * 0.4;
+          if (closing > 2.5) events.push({ a,b, strength: clamp(closing*0.12, 0.2, 1.2), x:(a.pos.x+b.pos.x)/2, z:(a.pos.z+b.pos.z)/2 });
+        }
       }
     }
   }

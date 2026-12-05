@@ -3,9 +3,10 @@ import { Renderer } from './Renderer.js';
 import { Car, createCarMesh } from './Car.js';
 import { buildTrack, nearestTrackInfo } from './Track.js';
 import { buildShowroom } from './Showroom.js';
+import { loadPeople } from './People.js';
 import { buildStreetscape } from './City.js';
 import { PAINTS, PAINT_PRICE, MISSIONS } from '../data/extras.js';
-import { constrainToTrack, resolveCarCollisions, nearestSample } from './Physics.js';
+import { constrainToTrack, resolveCarCollisions, nearestSample, collideWorld } from './Physics.js';
 import { AIDriver } from './AI.js';
 import { CameraRig } from './Camera.js';
 import { Particles } from './Particles.js';
@@ -21,11 +22,12 @@ import { clamp, formatMoney, formatTime } from '../utils/math.js';
 function disposeObject(root) {
   if (!root) return;
   root.traverse?.((o) => {
-    if (o.geometry) o.geometry.dispose?.();
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose?.();
     const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
     for (const m of mats) {
+      if (m.userData?.shared) continue;
       for (const v of Object.values(m)) {
-        if (v && v.isTexture) v.dispose?.();
+        if (v && v.isTexture && !v.userData.shared) v.dispose?.();
       }
       m.dispose?.();
     }
@@ -129,6 +131,7 @@ export class Game {
   }
 
   async buildMenuScene() {
+    await loadPeople();
     this.showroom = buildShowroom();
     this.menuSceneGroup = this.showroom.group;
     this.renderer.scene.add(this.menuSceneGroup);
@@ -422,6 +425,11 @@ export class Game {
         const driver = AI_DRIVERS[i % AI_DRIVERS.length];
         const carDef = availableCars[(i*2 + 1) % availableCars.length];
         const stats = getCarStats(carDef, {engine: Math.min(2, Math.floor(i/3)), tires: Math.min(2, Math.floor(i/4)), nitro: Math.min(1, Math.floor(i/4)) });
+        // rakipler oyuncunun arabasına denk güçte olsun, yarış çekişmeli geçsin
+        const mine = this.getPlayerStats();
+        const edge = 0.865 + driver.skill * 0.11 + Math.min(0.04, i * 0.006);
+        stats.maxSpeed = mine.maxSpeed * edge; stats.accel = mine.accel * edge;
+        stats.handling = Math.max(stats.handling, mine.handling);
         const aiCar = new Car(carDef, stats, { isPlayer:false, name: driver.name, ai: driver });
         const ai = new AIDriver(driver, aiCar, this.track);
         aiCar.aiController = ai;
@@ -504,6 +512,7 @@ export class Game {
       const roadDist = (x,z) => Math.min(Math.abs(x), Math.abs(z), Math.abs(Math.hypot(x,z)-163), ...def.zones.map((q)=>Math.hypot(x-q.x,z-q.z)-q.radius+6));
       let seed = 11; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
       this.cityAnims = [line(false), line(true)].map((pts)=>buildStreetscape(this.exploreGroup, pts, 13, roadDist, rnd, 'city', this.save.settings.quality));
+      this.colliders = this.cityAnims.flatMap((f)=>f.colliders);
 
       // zones
       this.exploreZones = [];
@@ -641,8 +650,9 @@ export class Game {
       // garaj kamerası: araba menünün sağında görünür
       const cam = this.renderer.camera;
       const a = 0.9 + Math.sin(this.menuCamAngle * 0.5) * 0.5;
-      cam.position.set(Math.cos(a) * 9.6, 3.1, Math.sin(a) * 9.6);
-      cam.lookAt(-Math.sin(a) * 2.7, 0.7, Math.cos(a) * 2.7);
+      const dist = this.showcase ? 9.2 : 9.6, shift = this.showcase ? 2.55 : 2.7;
+      cam.position.set(Math.cos(a) * dist, this.showcase ? 2.7 : 3.1, Math.sin(a) * dist);
+      cam.lookAt(-Math.sin(a) * shift, 0.7, Math.cos(a) * shift);
       if (cam.fov !== 46) { cam.fov = 46; cam.updateProjectionMatrix(); }
       this.showroom?.update(dt, this.menuCamAngle / 0.15);
       return;
@@ -714,8 +724,8 @@ export class Game {
       else ctrl = car.aiController ? car.aiController.update(dt) : {throttle:0.5,brake:0,steer:0,drift:false,nitro:false};
       const info = nearestTrackInfo(this.track, car.pos);
       const offRoad = Math.abs(info.lateral) > this.track.half * 0.9;
-      car.applyControl(ctrl, dt, offRoad ? 0.72 : 1);
-      const constraint = constrainToTrack(car, this.track);
+      car.applyControl(ctrl, dt, car.touchingWall ? 0.68 : offRoad ? 0.85 : 1);
+      const constraint = constrainToTrack(car, this.track, dt);
       if (constraint.collided && car.collisionCooldown <= 0) {
         car.collisionCooldown = 0.4;
         if (car.isPlayer) {
@@ -725,7 +735,8 @@ export class Game {
         }
       }
       car.collisionCooldown = Math.max(0, car.collisionCooldown - dt);
-      this.updateRaceProgress(car, info);
+      this.recoverCar(car, ctrl, dt);
+      this.updateRaceProgress(car, nearestTrackInfo(this.track, car.pos));
     }
 
     // collisions between cars
@@ -757,10 +768,7 @@ export class Game {
 
     // audio
     const speedRatio = Math.min(1, Math.abs(this.player.speed) / this.player.maxSpeedMs());
-    this.audio.updateEngine(speedRatio, this.getInput().throttle, this.player.drift, this.player.nitroActive);
-    if (this.player.drift && Math.abs(this.player.speed) > 10) {
-      if (Math.random() < 0.3) this.audio.playSkid(clamp(Math.abs(this.player.speed)/40, 0.2, 1));
-    }
+    this.audio.updateEngine(speedRatio, playerInput.throttle, this.player.drift, this.player.nitroActive, this.player.speed > 0.5 ? playerInput.brake : 0, this.player.slip);
 
     // finish check
     if (this.player.finished && !this.rewardsGiven) {
@@ -770,6 +778,25 @@ export class Game {
     } else {
       this.finishDelay = 0;
     }
+  }
+
+  /** Sıkışan ya da ters giden arabayı yola geri koyar. */
+  recoverCar(car, ctrl, dt) {
+    if (car.finished) return;
+    const info = nearestTrackInfo(this.track, car.pos);
+    const s = info.sample;
+    const trying = ctrl.throttle > 0 || ctrl.brake > 0;
+    car.stuckTime = trying && Math.abs(car.speed) < 3 ? car.stuckTime + dt : 0;
+    const backwards = (car.vel.x * s.tx + car.vel.z * s.tz) < -4;
+    car.wrongTime = backwards ? car.wrongTime + dt : 0;
+    const limit = car.isPlayer ? 2.5 : 1.8;
+    if (car.stuckTime < limit && car.wrongTime < 3.5 && info.dist < this.track.width * 1.5) return;
+    car.pos.x = s.x; car.pos.z = s.z;
+    car.yaw = Math.atan2(s.tx, s.tz);
+    car.speed = 9; car.vel.x = s.tx * 9; car.vel.z = s.tz * 9;
+    car.stuckTime = 0; car.wrongTime = 0;
+    car.syncMesh();
+    if (car.isPlayer) this.hud.showMessage('Yola geri alındın', 1400);
   }
 
   updateRaceProgress(car, info) {
@@ -814,7 +841,9 @@ export class Game {
       }
     }
 
-    car.totalProgress = (Math.min(car.lap, this.raceLaps+1)-1) * total + curS - (car.finished ? 0 : 0);
+    // başlangıçta çizginin gerisindeki araba henüz tur atmış sayılmaz
+    const behindStart = car.lap === 1 && !car._armedLap && curS > total * 0.7;
+    car.totalProgress = (Math.min(car.lap, this.raceLaps+1)-1) * total + curS - (behindStart ? total : 0);
     // small penalty for being off-road
     if (Math.abs(info.lateral) > track.half - 0.5) car.totalProgress -= 0.5;
   }
@@ -838,6 +867,15 @@ export class Game {
     this.touch.hide();
     this.hud.hide();
 
+    this.updateStandings();
+    // henüz bitirmemiş rakiplerin süresi kalan mesafeden hesaplanır
+    const goal = this.raceLaps * this.track.totalLen;
+    for (const c of [...this.cars].sort((a, b) => a.place - b.place)) {
+      if (c.finished || c.isPlayer) continue;
+      const left = Math.max(0, goal - c.totalProgress);
+      c.finished = true; c.estimated = true;
+      c.finishTime = this.raceTime + left / (c.maxSpeedMs() * 0.72);
+    }
     this.updateStandings();
     const playerPos = this.player.place;
     const base = this.trackDef.reward || 1500;
@@ -882,7 +920,7 @@ export class Game {
       .map((c)=>({
         pos: c.place,
         name: c.isPlayer ? 'Sen' : c.name,
-        time: c.finishTime ? formatTime(c.finishTime) : 'Yarışı tamamlamadı',
+        time: c.finishTime ? (c.estimated ? '~' : '') + formatTime(c.finishTime) : 'Yarışı tamamlamadı',
         me: c.isPlayer,
       }));
 
@@ -898,6 +936,23 @@ export class Game {
     if (playerPos <= 3) this.audio.playReward();
   }
 
+  /** Keşifte kamera bina içine girmesin. */
+  keepCameraOutside() {
+    const cam = this.renderer.camera.position, p = this.player.pos;
+    const inside = (x, z) => (this.colliders || []).some((c) => {
+      if (c.r !== undefined) return false;
+      const dx = x - c.x, dz = z - c.z, cos = Math.cos(c.a), sin = Math.sin(c.a);
+      return Math.abs(dx * cos - dz * sin) < c.hw + 0.4 && Math.abs(dx * sin + dz * cos) < c.hd + 0.4;
+    });
+    for (let t = 0.15; t <= 1.001; t += 0.085) {
+      if (!inside(p.x + (cam.x - p.x) * t, p.z + (cam.z - p.z) * t)) continue;
+      const k = Math.max(0.1, t - 0.12);
+      cam.x = p.x + (cam.x - p.x) * k; cam.z = p.z + (cam.z - p.z) * k; cam.y += (1 - k) * 2.5;
+      this.renderer.camera.lookAt(p.x, 1.2, p.z);
+      break;
+    }
+  }
+
   updateExplore(dt) {
     const ctrl = this.getInput();
     this.player.applyControl(ctrl, dt, 1);
@@ -910,10 +965,16 @@ export class Game {
       this.player.speed *= 0.8;
       this.player.vel.x *= 0.8; this.player.vel.z *= 0.8;
     }
-    // simple prop collision (buildings/posts approximated by none for perf; boundary handled)
-    this.player.syncMesh();
+    const impact = collideWorld(this.player, this.colliders || []);
+    if (impact > 4 && this.player.collisionCooldown <= 0) {
+      this.audio.playCollision(Math.min(1.2, impact / 18));
+      this.cameraRig.hit(Math.min(0.6, impact / 40));
+      this.player.collisionCooldown = 0.35;
+    }
+    this.player.collisionCooldown = Math.max(0, this.player.collisionCooldown - dt);
     this.particles.update(dt);
     this.cameraRig.update(this.player, dt);
+    this.keepCameraOutside();
 
     // zone detection
     for (const z of this.exploreZones) {
@@ -958,7 +1019,7 @@ export class Game {
     this.hud.drawMinimap(fakeTrack, [this.player], this.player, this.exploreZones.map(z=>({x:z.x,z:z.z})));
 
     const speedRatio = Math.min(1, Math.abs(this.player.speed) / this.player.maxSpeedMs());
-    this.audio.updateEngine(speedRatio, ctrl.throttle, this.player.drift, this.player.nitroActive);
+    this.audio.updateEngine(speedRatio, ctrl.throttle, this.player.drift, this.player.nitroActive, this.player.speed > 0.5 ? ctrl.brake : 0, this.player.slip);
   }
 
   render() {

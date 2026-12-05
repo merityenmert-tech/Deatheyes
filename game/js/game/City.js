@@ -1,6 +1,7 @@
 // Şehir dekoru: binalar, kaldırımlar, sokak lambaları, tabelalar, ağaçlar ve insanlar.
 import * as THREE from '../lib/three.module.js';
 import { mergeGeos } from '../utils/geo.js';
+import { createPeople, peopleReady } from './People.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const pickR = (r, a) => a[Math.floor(r() * a.length)];
@@ -72,6 +73,7 @@ function limb(radius, len) { const g = new THREE.CapsuleGeometry(radius, len, 3,
 
 // İnsanlar: gövde parçaları örneklenmiş (instanced) olarak çizilir ve canlandırılır.
 export function createCrowd(group, spots, r) {
+  if (peopleReady() && spots.length) return createPeople(group, spots, r);
   const n = spots.length;
   if (!n) return () => {};
   const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.8 });
@@ -132,6 +134,7 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
   const scenic = theme === 'mountain' ? 0.35 : theme === 'coast' ? 0.7 : 1;
   const crowd = [];
   const buildings = [];
+  const colliders = [];
   const free = (x, z, rad) => buildings.every((b) => (b.x - x) ** 2 + (b.z - z) ** 2 > (b.r + rad) ** 2);
   const ads = ADS.map(([text, bg]) => new THREE.MeshBasicMaterial({ map: canvasTex(512, 160, (x) => { x.fillStyle = bg; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(10, 10, 492, 140); x.fillStyle = '#fff'; x.font = 'bold 60px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 84, 460); }), side: THREE.DoubleSide }));
 
@@ -155,6 +158,7 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
         if (clear(x, z) > half + 9.5 && free(x, z, 5.6)) {
           const sy = 0.8 + r() * 0.45;
           buildings.push({ x, z, r: 5.6 });
+          colliders.push({ x, z, a: ang, hw: 5, hd: 4.5 });
           batch.add('b' + vi, () => buildingGeo(w, v.h, d), () => v.mat, x, 0, z, ang, 1, sy, 1);
           batch.add('roof', () => new THREE.BoxGeometry(1, 1, 1), std({ color: 0x555b66 }), x, v.h * sy + 0.5, z, ang, 3, 1, 2.4);
         }
@@ -163,6 +167,7 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
         if (!low && clear(bx, bz) > half + 24 && free(bx, bz, 8)) {
           const k = r() < 0.5 ? 3 : 0;
           buildings.push({ x: bx, z: bz, r: 8 });
+          colliders.push({ x: bx, z: bz, a: ang, hw: 6.5, hd: 5.85 });
           batch.add('b' + k, () => buildingGeo(10, variants[k].h, 9), () => variants[k].mat, bx, 0, bz, ang, 1.3, 1 + r() * 0.8, 1.3);
         }
       }
@@ -172,6 +177,7 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
       for (const side of [-1, 1]) {
         const [x, z] = at(side, half + 1.8);
         if (clear(x, z) < half + 1.4) continue;
+        colliders.push({ x, z, r: 0.2 });
         batch.add('pole', () => new THREE.CylinderGeometry(0.07, 0.11, 6, 8).translate(0, 3, 0), std({ color: 0x4b5563, metalness: 0.8, roughness: 0.35 }), x, 0, z);
         const [lx, lz] = at(side, half + 0.9);
         flat.add('lamp', () => new THREE.BoxGeometry(0.55, 0.16, 0.9), () => new THREE.MeshBasicMaterial({ color: night ? 0xfff1b8 : 0xe9eef5 }), lx, 6, lz, ang);
@@ -184,6 +190,7 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
       const [x, z] = at(side, half + 4.4);
       if (clear(x, z) > half + 3.8) {
         const palm = theme === 'coast' || theme === 'desert';
+        colliders.push({ x, z, r: 0.3 });
         batch.add('trunk', () => new THREE.CylinderGeometry(0.13, 0.22, 3, 7).translate(0, 1.5, 0), std({ color: 0x7a5636, roughness: 1 }), x, 0, z, 0, 1, palm ? 1.5 : 1, 1);
         if (palm) batch.add('palm', () => mergeGeos(Array.from({ length: 7 }, (_, k) => new THREE.ConeGeometry(0.32, 2.4, 4).scale(1, 1, 0.18).translate(0, 1.2, 0).rotateZ(1.75).rotateY(k * 0.9))), std({ color: 0x2f9e50, roughness: 0.9 }), x, 4.5, z, r() * 6);
         else batch.add('crown', () => mergeGeos([new THREE.IcosahedronGeometry(1.3, 1), new THREE.IcosahedronGeometry(0.95, 1).translate(0.7, 0.55, 0.2), new THREE.IcosahedronGeometry(0.9, 1).translate(-0.65, 0.45, -0.3)]), std({ color: 0x3f8f46, roughness: 1, flatShading: true }), x, 3.6, z, r() * 6);
@@ -206,17 +213,22 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
         const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.2), pickR(r, ads));
         board.position.set(x, 5.2, z); board.rotation.y = Math.atan2(-p.nx * side - p.tx * 1.2, -p.nz * side - p.tz * 1.2);
         group.add(board);
+        colliders.push({ x, z, r: 0.25 });
         batch.add('post', () => new THREE.CylinderGeometry(0.14, 0.14, 4.4, 8).translate(0, 2.2, 0), std({ color: 0x333a46, metalness: 0.7 }), x, 0, z);
       }
     }
   }
-  // başlangıç çizgisi tribünü
+  // başlangıç çizgisi tribünü (listenin başına)
   const s0 = points[0];
+  const stand = [];
   for (let k = 0; k < (low ? 20 : 70); k++) {
     const side = k % 2 ? 1 : -1, row = Math.floor(r() * 3), along = r() * 30 - 22;
     const x = s0.x + s0.tx * along + s0.nx * side * (half + 1.7 + row * 1.0), z = s0.z + s0.tz * along + s0.nz * side * (half + 1.7 + row * 1.0);
-    if (clear(x, z) > half + 1.4) crowd.push({ x, z, y: 0.15 + row * 0.4, ry: Math.atan2(-s0.nx * side, -s0.nz * side), cheer: true });
+    if (clear(x, z) > half + 1.4) stand.push({ x, z, y: 0.15 + row * 0.4, ry: Math.atan2(-s0.nx * side, -s0.nz * side), cheer: true });
   }
+  const walkers = crowd.splice(0);
+  walkers.sort(() => r() - 0.5);
+  crowd.push(...stand, ...walkers);
   // uzak şehir silueti
   for (let k = 0; k < 60; k++) {
     const a = k / 60 * Math.PI * 2, d = 430 + r() * 120;
@@ -226,5 +238,9 @@ export function buildStreetscape(group, points, half, clear, r, theme, quality) 
   }
   batch.flush(group, !low);
   flat.flush(group, false);
-  return createCrowd(group, crowd.slice(0, low ? 90 : 320), r);
+  const people = crowd.slice(0, low ? 36 : quality === 'high' ? 150 : 90);
+  for (const p of people) if (!p.walk) colliders.push({ x: p.x, z: p.z, r: 0.3 });
+  const animate = createCrowd(group, people, r);
+  animate.colliders = colliders;
+  return animate;
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'deahteyes-v4';
+const CACHE_NAME = 'deahteyes-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -23,6 +23,16 @@ const ASSETS = [
   './js/utils/math.js',
   './js/utils/geo.js',
   './js/game/City.js',
+  './js/game/People.js',
+  './js/lib/GLTFLoader.js',
+  './js/lib/SkeletonUtils.js',
+  './js/lib/BufferGeometryUtils.js',
+  './assets/models/Rogue.glb',
+  './assets/models/Rogue_Hooded.glb',
+  './assets/models/Barbarian.glb',
+  './assets/models/Mage.glb',
+  './assets/models/Knight.glb',
+  './js/audio/DriveRig.js',
   './js/game/Showroom.js',
   './js/data/extras.js',
   './js/lib/three.module.js',

@@ -10,7 +10,8 @@ export class AIDriver {
     this.recoverTime = 0;
     this.skill = profile.skill ?? 0.9;
     this.aggression = profile.aggression ?? 0.6;
-    this.lookAhead = 10 + Math.floor(this.skill * 8);
+    this.lookAhead = 3;
+    this.lane = (Math.random() - 0.5) * 0.7; // her sürücünün şeridi farklı, yığılma olmasın
   }
 
   reset(track) {
@@ -40,8 +41,10 @@ export class AIDriver {
       const p=samples[i]; const dx=car.pos.x-p.x, dz=car.pos.z-p.z; const d=dx*dx+dz*dz;
       if(d<bestD){bestD=d; nearest=i;}
     }
-    const look = this.lookAhead + Math.floor(car.speed * 0.15);
-    const target = samples[(nearest + look) % samples.length];
+    const look = this.lookAhead + Math.floor(car.speed * 0.05);
+    const ahead = samples[(nearest + look) % samples.length];
+    const off = this.lane * track.half;
+    const target = { x: ahead.x + ahead.nx * off, z: ahead.z + ahead.nz * off };
 
     // steering toward target
     const dx = target.x - car.pos.x;
@@ -51,40 +54,26 @@ export class AIDriver {
     // add slight centerline bias
     const near = samples[nearest];
     const lateral = (car.pos.x-near.x)*near.nx + (car.pos.z-near.z)*near.nz;
-    yawErr += clamp(-lateral * 0.015, -0.25, 0.25);
+    yawErr += clamp(-(lateral - this.lane * track.half) * 0.015, -0.2, 0.2);
 
     const steer = clamp(yawErr * (1.6 + this.skill * 0.6), -1, 1);
 
-    // speed control based on upcoming curvature
+    // virajın keskinliğine göre hız
     let curve = 0;
-    for (let k=6;k<26;k+=4){
+    for (let k=1;k<9;k+=2){
       const a=samples[(nearest+k)%samples.length];
-      const b=samples[(nearest+k+6)%samples.length];
-      const da = Math.atan2(a.tx,a.tz);
-      const db = Math.atan2(b.tx,b.tz);
-      curve += Math.abs(wrapAngle(db-da));
+      const b=samples[(nearest+k+2)%samples.length];
+      curve += Math.abs(wrapAngle(Math.atan2(b.tx,b.tz)-Math.atan2(a.tx,a.tz)));
     }
-    const maxSpeed = car.maxSpeedMs() * (0.78 + this.skill * 0.2);
-    const cornerLimit = maxSpeed * clamp(1 - curve * 0.9, 0.45, 1);
-    const desiredSpeed = cornerLimit;
+    const maxSpeed = car.maxSpeedMs() * (0.74 + this.skill * 0.2);
+    const desiredSpeed = maxSpeed * clamp(1 - curve * 0.22, 0.55, 1);
 
     let throttle = 0, brake = 0;
-    if (car.speed < desiredSpeed - 2) throttle = 1;
-    else if (car.speed < desiredSpeed) throttle = 0.5;
-    else if (car.speed > desiredSpeed + 4) { brake = 0.6; throttle = 0; }
-    else { throttle = 0.2; }
+    if (car.speed < desiredSpeed) throttle = 1;
+    else if (car.speed > desiredSpeed + 5) brake = 0.6;
+    else throttle = 0.3;
 
-    // recovery if stuck
-    if (car.speed < 2 && throttle > 0) this.stuckTime += dt;
-    else this.stuckTime = Math.max(0, this.stuckTime - dt);
-    if (this.stuckTime > 1.2) { this.recoverTime = 1.0; this.stuckTime = 0; }
-    if (this.recoverTime > 0) {
-      this.recoverTime -= dt;
-      // reverse and steer toward center
-      return { throttle: 0, brake: 1, steer: clamp(-lateral*0.1 + (Math.random()-0.5)*0.5, -1, 1), drift: false, nitro: false };
-    }
-
-    const drift = Math.abs(steer) > 0.55 && car.speed > 18 && this.aggression > 0.6 && curve > 0.25;
+    const drift = false;
     const nitro = car.nitro > 0.25 && curve < 0.2 && Math.abs(steer) < 0.2 && car.speed > 12 && this.aggression > 0.4;
 
     // small imperfection

@@ -24,6 +24,15 @@ Deahteyes, tarayıcıda çalışan, mobil/masaüstü uyumlu, PWA destekli 3D arc
 ## v2
 - Ayrıntılı 3D arabalar, şehir manzarası, canlandırılmış insanlar, 3D şehir merkezi garajı, boya, görevler, kariyer yıldızları.
 
+## v3
+- Sürüş: yeni direksiyon ve yol tutuş modeli; bariyere değen araba kayarak yola döner, sıkışan araba pistin ortasına alınır; yarış sonunda bitirmemiş rakiplere tahmini süre (~) verilir.
+- Keşif modunda bina, direk, ağaç ve insan çarpışması.
+- Kontroller: ikonlu joystick, gaz, fren, nitro, drift; çoklu dokunma ve parmak kaydırma.
+- Sesler: dosyasız, vitesli prosedürel motor, fren, lastik, yol ve nitro sesleri.
+- 8 yeni araç: Pikap, Klasik, Roadster, Limuzin, Minivan, Buggy, Gran Turismo, Formula.
+- Seyirci ve yayalar: KayKit karakterleri (CC0, `assets/models/KAYKIT-LICENSE.txt`), silahsız ve farklı renklerde.
+- Garaj, market ve araç seçiminde şeffaf paneller.
+
 ## Çalıştırma
 Statik dosyalarla çalışır. Klasör içinde bir yerel sunucu başlatın:
 

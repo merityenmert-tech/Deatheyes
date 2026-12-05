@@ -237,3 +237,36 @@ button { border: none; cursor: pointer; }
   .garage-layout > * { overflow: auto; touch-action: pan-y; max-height: calc(100vh - 190px); min-height: 0; }
   .garage-layout .car-grid { grid-template-columns: 1fr; align-content: start; }
 }
+
+/* v3 kontroller */
+.stick-zone { position: absolute; left: 0; bottom: 0; width: 40%; height: 62%; pointer-events: auto; touch-action: none; }
+.touch-left { position: relative; z-index: 1; }
+.touch-right { position: relative; z-index: 1; flex-direction: column; align-items: flex-end; justify-content: flex-end; align-self: flex-end; gap: 10px; }
+.boost-group { display: flex; gap: 12px; }
+.touch-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; -webkit-touch-callout: none; }
+.touch-btn svg { width: 46%; max-width: 38px; height: auto; max-height: 52%; pointer-events: none; }
+.touch-btn span { pointer-events: none; font-size: 10px; letter-spacing: .08em; }
+.boost-group .touch-btn { width: clamp(64px, 11vw, 92px); height: clamp(54px, 15vh, 72px); border-radius: 50px; }
+.boost-group svg { width: 28px; height: 28px; max-height: 60%; }
+.joystick-knob { display: flex; align-items: center; justify-content: center; color: #fff; }
+.joystick-knob svg { width: 70%; height: 70%; }
+
+/* v3 şeffaf garaj, market ve araba seçimi */
+#menu-screen.showcase .menu-bg-shade { background: linear-gradient(90deg, rgba(5,8,16,.45) 0%, rgba(5,8,16,.12) 45%, transparent 60%); }
+#menu-screen.showcase .menu-panel { width: min(470px, 49%); background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; padding: 6px 10px; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
+#menu-screen.showcase .car-card, #menu-screen.showcase .garage-detail { background: rgba(6,10,22,.38); border-color: rgba(255,255,255,.2); }
+#menu-screen.showcase .car-card.selected { background: rgba(255,179,0,.2); border-color: #ffb300; }
+#menu-screen.showcase .car-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+#menu-screen.showcase .car-card { padding: 8px 9px; }
+#menu-screen.showcase .car-type, #menu-screen.showcase .muted, #menu-screen.showcase .stat-bar, #menu-screen.showcase .upgrade-lv, #menu-screen.showcase .paint-title { color: #e4ecfa; }
+#menu-screen.showcase .stat-bar { grid-template-columns: 48px 1fr; font-size: 10px; margin: 2px 0; }
+#menu-screen.showcase .menu-btn.ghost { background: rgba(6,10,22,.45); color: #fff; }
+#menu-screen.showcase .panel-title { margin: 0 2px 6px; font-size: 18px; }
+@media (orientation: landscape) {
+  #menu-screen.showcase .garage-layout { grid-template-columns: minmax(104px, 40%) 1fr; gap: 7px; }
+  #menu-screen.showcase .garage-layout .car-grid { grid-template-columns: 1fr; }
+  #menu-screen.showcase .garage-detail { padding: 9px; }
+}
+@media (max-height: 430px) { #menu-screen.showcase .car-grid { max-height: calc(100vh - 175px); } }
+@media (orientation: portrait) { #menu-screen.showcase .menu-panel { width: 100%; } }
+#menu-screen.showcase .car-name { color: #fff !important; }

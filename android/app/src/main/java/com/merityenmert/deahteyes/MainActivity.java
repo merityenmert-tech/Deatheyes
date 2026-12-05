@@ -32,6 +32,10 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
 
+        // uzun basış menüsü ve titreşimi gaz/fren tuşlarını bozmasın
+        web.setOnLongClickListener(v -> true);
+        web.setLongClickable(false);
+        web.setHapticFeedbackEnabled(false);
         web.setWebChromeClient(new WebChromeClient()); // onay pencereleri (kayıt sıfırlama) için
         web.setWebViewClient(new WebViewClient() {
             @Override
